@@ -117,7 +117,11 @@ class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
 
         labels = [f"{prop}={value}" for prop in switches + scheduled + extras for value in (0, 1)]
         gateway = StubGateway(fakes.FakeSession(labels).session())
-        bridge = bridgelib.Bridge(StubClient(), asyncio.get_running_loop(), gateway, model=model)
+        bridge = bridgelib.Bridge(StubClient(), asyncio.get_running_loop(), gateway,
+                                  model=model, offsets=catalog.PROFILES[model])
+        values = [0] * 104
+        values[14] = 3
+        bridge.on_status(values)
         components = bridge.components()
         self.assertEqual({key for key, component in components.items() if component["p"] == "switch"},
                          {"prewash", "steam", "time_save"})
@@ -185,7 +189,12 @@ class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
     async def test_wf3s_buttons_use_captured_actions(self):
         labels = ["Actions=1", "Actions=2", "Actions=3", "Actions=4", "Remote_hold=0", "Remote_hold=1"]
         gateway = StubGateway(fakes.FakeSession(labels).session())
-        bridge = bridgelib.Bridge(StubClient(), asyncio.get_running_loop(), gateway, model="WF3S8043BW3")
+        model = "WF3S8043BW3"
+        bridge = bridgelib.Bridge(StubClient(), asyncio.get_running_loop(), gateway,
+                                  model=model, offsets=catalog.PROFILES[model])
+        values = [0] * 104
+        values[14] = 3
+        bridge.on_status(values)
         components = bridge.components()
         self.assertEqual({key: (component["cmd_t"], component["pl_prs"])
                           for key, component in components.items() if component["p"] == "button"},
@@ -198,6 +207,56 @@ class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await bridge.command("Actions", "3"), "ok")
         self.assertEqual(await bridge.command("Actions", "1"), "ok")
         self.assertEqual(gateway.sent, ["Actions=3", "Actions=1"])
+
+    async def test_wf3s_controls_require_remote_on_current_link(self):
+        labels = ["Actions=1", "Actions=2", "Actions=3", "Steam=0", "Steam=1", "temperature=4"]
+        gateway = StubGateway(fakes.FakeSession(labels).session())
+        model = "WF3S8043BW3"
+        bridge = bridgelib.Bridge(StubClient(), asyncio.get_running_loop(), gateway,
+                                  model=model, offsets=catalog.PROFILES[model])
+        components = bridge.components()
+        for key in ("start", "resume", "stop", "pause", "steam", "temperature"):
+            self.assertEqual(components[key]["avty"][-1], {
+                "t": "hisense_local/state",
+                "value_template": "{{ 'online' if value_json.remote_control == 'ON' else 'offline' }}",
+            })
+            self.assertEqual(components[key]["avty_mode"], "all")
+        self.assertEqual(components["remote_control"]["avty"],
+                         [{"t": "hisense_local/alive"}, {"t": "hisense_local/washer"}])
+        for key, platform in (("current_temperature", "sensor"), ("current_steam", "binary_sensor")):
+            self.assertEqual(components[key]["p"], platform)
+            self.assertEqual(components[key]["avty"], components["remote_control"]["avty"])
+            self.assertNotIn("cmd_t", components[key])
+        bridge.per_entity = True
+        discovery = dict(bridge.discovery())
+        self.assertEqual(discovery["homeassistant/switch/hisense_local/steam/config"]["avty"],
+                         components["steam"]["avty"])
+
+        values = [0] * 104
+        self.assertEqual(await bridge.command("Actions", "2"), "refused remote control inactive")
+        values[14] = 1
+        bridge.on_status(values)
+        for prop, payload in (("Actions", "1"), ("Actions", "3"), ("Steam", "ON"), ("temperature", "4")):
+            self.assertEqual(await bridge.command(prop, payload), "refused remote control inactive")
+        self.assertEqual(gateway.sent, [])
+        self.assertEqual(bridge.state()["Steam"], "OFF")
+        # A local setting can be visible even when the session lacks a command for that value.
+        values[19], values[22] = 6, 0x80
+        bridge.on_status(values)
+        self.assertIsNone(bridge.state()["temperature"])
+        self.assertEqual(bridge.state()["settings"], {"temperature": "60 °C", "steam": "ON"})
+
+        values[14] = 3
+        bridge.on_status(values)
+        self.assertEqual(await bridge.command("Steam", "ON"), "ok")
+        gateway.ready = False
+        bridge.on_link(False)
+        gateway.ready = True
+        bridge.on_link(True)
+        self.assertIsNone(bridge.state()["remote_control"])
+        self.assertEqual(bridge.state()["settings"], {"temperature": None, "steam": None})
+        self.assertEqual(await bridge.command("Actions", "2"), "refused remote control inactive")
+        self.assertEqual(gateway.sent, ["Steam=1"])
 
     async def test_wf3s_reports_state_99_as_paused_and_keeps_the_cycle(self):
         model = "WF3S8043BW3"
@@ -300,6 +359,7 @@ class WasherDryerBridgeTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cmps["dry"]["options"], ["Off", "Cupboard dry", "180 min"])
         self.assertEqual((cmps["extra_rinses"]["p"], cmps["extra_rinse"]["p"]), ("select", "switch"))
         self.assertNotIn("delay", cmps)
+        self.assertNotIn("current_temperature", cmps)
 
     async def test_a_setting_is_sent_by_name(self):
         await self.bridge.command("dry_time", "Cupboard dry")

@@ -28,7 +28,9 @@ class StubGateway:
     def __init__(self, session, result="ok"):
         self.session, self.ready, self.result, self.sent = session, True, result, []
 
-    async def send(self, label):
+    async def send(self, label, *, refusal=None):
+        if refusal is not None and (reason := refusal()) is not None:
+            return reason
         self.sent.append(label)
         return self.result if label in self.session.labels else "not captured"
 

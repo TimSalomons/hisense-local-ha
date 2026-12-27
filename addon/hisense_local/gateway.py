@@ -203,10 +203,10 @@ class Gateway:
             pass
 
     # -- commands ------------------------------------------------------------------
-    async def send(self, label):
-        return (await self.exchange(label))[0]
+    async def send(self, label, *, refusal=None):
+        return (await self.exchange(label, refusal=refusal))[0]
 
-    async def exchange(self, label):
+    async def exchange(self, label, *, refusal=None):
         """Replay one recorded frame and wait for its ack. Returns (result, status values)."""
         if self.capture is not None and self.capture.running:
             return "capture running", None
@@ -218,6 +218,8 @@ class Gateway:
                 return "washer offline", None
             if not self.ready:
                 return "logging in", None
+            if refusal is not None and (reason := refusal()) is not None:
+                return reason, None  # State can change while waiting for the previous command's ack.
             seq = wire.seq_of(raw)
             waiter = asyncio.get_running_loop().create_future()
             self.awaiting[seq] = waiter

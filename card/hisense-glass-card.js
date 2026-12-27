@@ -1,5 +1,5 @@
 // hisense-glass-card: a Lovelace card for a Hisense washer driven by the hisense-local add-on. Plain web component, no build step.
-const VERSION = "0.1.20";
+const VERSION = "0.1.21";
 const ASSET = new URL(".", import.meta.url).href; // washer.jpg, prog/*.png and the font sit next to this file
 
 // ---------- strings: one table per language, same keys (the harness checks it) ----------
@@ -19,6 +19,7 @@ const T = {
     added: "Cycle ajouté à l'historique", tab_lavage: "Lavage", tab_historique: "Historique", tab_entretien: "Entretien", tab_reglages: "Réglages",
     sec_prog: "Programme", locked: "verrouillé pendant le cycle", sec_opts: "Options", opts_on: "{n} actives", opts_on1: "1 active", opts_sleep: "inconnues tant qu'elle dort", opts_none: "Aucune option enregistrée par l'add-on",
     delay: "Départ différé", delay_p: "De 0 à 24 h, par pas d'une heure", delay_unknown: "Connu après un premier réglage",
+    delay_end: "Fin différée", extra_rinses: "Rinçages supplémentaires", remote_off: "Tournez le sélecteur sur Commande à distance",
     ctl_off: "Commandes indisponibles", plug: "Prise connectée", plug_live: "en direct", plug_p: "Consommation de la prise", plug_run_p: "kWh et litres du cycle : donnés par la machine à la fin",
     week: "Cette semaine", cycles_n: "{n} cycles", cycles_1: "1 cycle", cycles_0: "aucun cycle", wk: "S", sec_cycles: "Cycles", cols: "durée · énergie · eau", new: "Nouveau", live: "En cours", at_end: "kWh et litres à la fin",
     hfoot: "Énergie et eau : valeurs de la machine, reçues en fin de cycle. Barres : kWh par semaine.",
@@ -52,6 +53,7 @@ const T = {
     added: "Cycle added to the history", tab_lavage: "Wash", tab_historique: "History", tab_entretien: "Care", tab_reglages: "Settings",
     sec_prog: "Program", locked: "locked during the cycle", sec_opts: "Options", opts_on: "{n} on", opts_on1: "1 on", opts_sleep: "unknown while it sleeps", opts_none: "No options recorded by the add-on",
     delay: "Delay start", delay_p: "0 to 24 h, in one hour steps", delay_unknown: "Known after a first change",
+    delay_end: "Delay end", extra_rinses: "Extra rinses", remote_off: "Turn the dial to Remote",
     ctl_off: "Controls unavailable", plug: "Smart plug", plug_live: "live", plug_p: "The plug's power draw", plug_run_p: "Cycle kWh and litres: sent by the washer at the end",
     week: "This week", cycles_n: "{n} cycles", cycles_1: "1 cycle", cycles_0: "no cycles", wk: "W", sec_cycles: "Cycles", cols: "time · energy · water", new: "New", live: "Running", at_end: "kWh and litres at the end",
     hfoot: "Energy and water: the washer's own values, sent at the end of each cycle. Bars: kWh per week.",
@@ -701,6 +703,7 @@ class HisenseGlassCard extends HTMLElement {
     const E = {
       state: "sensor.washer_state", time_left: "sensor.washer_time_left", energy: "sensor.washer_cycle_energy", water: "sensor.washer_cycle_water",
       program: "select.washer_program", temperature: "select.washer_temperature", spin: "select.washer_spin", delay: "select.washer_delay_start",
+      delay_end: "select.washer_delay_end", extra_rinses: "select.washer_extra_rinses", remote_control: "binary_sensor.washer_remote_control",
       child_lock: "switch.washer_child_lock", drum_light: "switch.washer_drum_light",
       start: "button.washer_start", pause: "button.washer_pause", resume: "button.washer_resume", stop: "button.washer_stop",
       plug: "switch.hisense_wash_machine", power: "sensor.hisense_wash_machine_power",
@@ -710,7 +713,11 @@ class HisenseGlassCard extends HTMLElement {
       best_arm: "script.washer_best_price_arm", best_cancel: "script.washer_best_price_cancel", // from the washer_best_price.yaml package; absent = the button stays "soon"
       quiet_hours: null, start_block: null, // no entity yet: set one in YAML to show them
     };
-    OPTS.forEach((k) => { E["opt_" + k] = `switch.washer_${k}`; });
+    for (const k of ["program", "temperature", "spin", "delay_end", "extra_rinses"]) E["current_" + k] = `sensor.washer_current_${k}`;
+    OPTS.forEach((k) => {
+      E["opt_" + k] = `switch.washer_${k}`;
+      E["current_opt_" + k] = `binary_sensor.washer_current_${k}`;
+    });
     Object.assign(E, config.entities || {});
     this._cfg = config; this._e = E; this._lang = lang; this._t = T[lang];
     this._every = Number.isFinite(+config.drum_clean_every) && +config.drum_clean_every > 0 ? +config.drum_clean_every : 30;
@@ -749,7 +756,13 @@ class HisenseGlassCard extends HTMLElement {
   // ---------- helpers ----------
   $(id) { return this._root.getElementById(id); }
   _s(k) { const id = this._e[k]; return (id && this._hass && this._hass.states && this._hass.states[id]) || null; }
-  _v(k) { const s = this._s(k); return s ? s.state : undefined; }
+  _v(k) {
+    const state = this._s(k)?.state;
+    return state == null || state === "unavailable" || state === "unknown"
+      ? this._s("current_" + k)?.state ?? state
+      : state;
+  }
+  _remoteLocked() { const remote = this._s("remote_control"); return !!remote && remote.state !== "on"; }
   _n(k) { const v = parseFloat(this._v(k)); return Number.isFinite(v) ? v : null; }
   _a(k, a) { const s = this._s(k); return s && s.attributes ? s.attributes[a] : undefined; }
   _set(el, html) { if (el._h !== html) { el.innerHTML = html; el._h = html; } }
@@ -776,6 +789,8 @@ class HisenseGlassCard extends HTMLElement {
   // a service call; a second tap on the same entity while it is sending is ignored
   _call(domain, service, id, data) {
     if (!this._hass || !id || this._pend[id]) return;
+    if (id !== this._e.plug && ["button", "select", "switch"].includes(domain)
+        && (this._remoteLocked() || this._hass.states[id]?.state === "unavailable")) return;
     this._pend[id] = Date.now() + 5000;
     clearTimeout(this._pendT); this._pendT = setTimeout(() => { const n = Date.now(); Object.keys(this._pend).forEach((k) => { if (this._pend[k] <= n) delete this._pend[k]; }); this._render(); }, 5100);
     try { const r = this._hass.callService(domain, service, data || {}, { entity_id: id }); if (r && r.catch) r.catch((e) => console.warn("hisense-glass-card:", e && e.message)); } catch (e) { console.warn("hisense-glass-card:", e && e.message); }
@@ -829,15 +844,17 @@ class HisenseGlassCard extends HTMLElement {
 
   // ---------- state model ----------
   _m() {
-    const t = this._t, raw = this._v("state"), plugOff = this._v("plug") === "off";
+    const t = this._t, reported = this._v("state"), plugOff = this._v("plug") === "off";
+    const raw = reported === "paused" ? "stopped" : reported;
     let st = !this._s("state") ? "missing" : ON4.includes(raw) ? raw : raw === "unknown" ? "unknown" : "off"; // unknown: online maybe, status the add-on cannot name (bridge.py:311)
     if (st === "off" && plugOff) st = "plugoff";
     if ((st === "missing" || st === "unknown") && plugOff) st = "plugoff";
     const online = ON4.includes(st), off = !online;
+    const remoteLocked = this._remoteLocked(), editable = !remoteLocked && (st === "ready" || st === "done");
     const busy = st === "running" || st === "stopped";
     const blockS = this._s("start_block"), blocked = st === "ready" && !!blockS && blockS.state === "on";
     const opts = this._opts("program");
-    const sel = this._known("program") && opts.includes(this._v("program")) ? this._v("program") : null;
+    const sel = this._known("program") ? this._v("program") : null;
     const left = this._n("time_left");
     if (busy && left != null) this._maxLeft = Math.max(this._maxLeft, left); else if (!busy) this._maxLeft = 0;
     const lc = this._s("last_cycle"), rec = lc && this._ts(lc.state) ? { ...(lc.attributes || {}), end: lc.state } : null;
@@ -848,7 +865,7 @@ class HisenseGlassCard extends HTMLElement {
     const toast = recDone || (evAt && now - evAt < 36e5 && rec && recEnd && Math.abs(recEnd - evAt) < 6e5) ? rec : null;
     const temp = this._known("temperature") ? this._v("temperature") : null, spin = this._known("spin") ? this._v("spin") : null;
     const progShown = sel || (off && rec && rec.program) || null;
-    return { t, st, online, off, busy, blocked, opts, sel, progShown, left, rec, recEnd, recDone, toast, temp, spin, plugOff, now };
+    return { t, st, online, off, busy, blocked, remoteLocked, editable, opts, sel, progShown, left, rec, recEnd, recDone, toast, temp, spin, plugOff, now };
   }
 
   // "Coton · 40 °C · 1200 tr/min"
@@ -1047,7 +1064,7 @@ class HisenseGlassCard extends HTMLElement {
     const ph = this._phone || L.mw < 300, R = L.mw * (ph ? .862 : .86), n = ph ? 2 : 3, sweep = (px) => 360 / Math.PI * Math.asin(Math.min(1, px / 2 / R)), step = this._cover ? sweep(52) : ph ? 12.5 : 9.2; // cover: spaced by the bubbles' own size, side by side; a small machine gets the phone's dial
     this.$("arc").classList.toggle("compact", ph && !this._phone);
     const order = PROGS.map((p) => p[0]).filter((o) => m.opts.includes(o)).concat(m.opts.filter((o) => !PROG[o]));
-    const can = m.st === "ready" || m.st === "done";
+    const can = m.editable;
     // a program picked on the wheel shows at once; it gives way when the washer reports it, or 15 s after it was sent
     const p = this._wpick;
     if (p && (p.o === m.sel || !order.includes(p.o) || !can || (p.sent && Date.now() - p.sent > 15000))) this._wpick = null;
@@ -1116,7 +1133,7 @@ class HisenseGlassCard extends HTMLElement {
   }
   _wsend() {
     const p = this._wpick, m = this._m();
-    if (!p || p.sent || !(m.st === "ready" || m.st === "done") || p.o === m.sel) return;
+    if (!p || p.sent || !m.editable || p.o === m.sel) return;
     delete this._pend[this._e.program]; // one send per rest: the wheel is the debounce
     p.sent = Date.now();
     this._call("select", "select_option", this._e.program, { option: p.o });
@@ -1190,17 +1207,18 @@ class HisenseGlassCard extends HTMLElement {
   _dock(m) {
     if (this._drag) return;
     const t = m.t, ph = this._phone;
-    const can = (k) => !!this._s(k) && this._v(k) !== "unavailable";
+    const can = (k) => !m.remoteLocked && !!this._s(k) && this._v(k) !== "unavailable";
     let pri;
     if (m.st === "plugoff") pri = ["power", t.plug_on, t.plug_on_sub, "plug", "plugon"];
     else if (m.off) pri = ["power", t["h_" + m.st], m.st === "missing" ? this._e.state : m.st === "unknown" ? t.ctl_off : t.wake_short, "dis", ""];
+    else if (m.remoteLocked) pri = ["lock", t.ctl_off, t.remote_off, "dis", ""];
     else if (m.blocked) pri = ["bolt", t.blocked, fill(t.blocked_sub, { n: (this._s("start_block").attributes || {}).friendly_name || t.active }), "warn", ""];
     else if (m.st === "running") pri = ["pause", t.pause, this._pname(m.sel) + (m.left != null ? " · " + fill(t.left, { n: this._num(m.left) }) : ""), can("pause") ? "tint" : "dis", can("pause") ? "pause" : ""];
     else if (m.st === "stopped") pri = ["play", t.resume, this._pname(m.sel) + (m.left != null ? " · " + fill(t.left, { n: this._num(m.left) }) : ""), can("resume") ? "tint" : "dis", can("resume") ? "resume" : ""];
     else pri = ["play", t.start, [this._pname(m.sel), m.temp && !FIXED_TEMP.has(m.sel) && this._tname(m.temp), m.left && this._dur(m.left)].filter(Boolean).join(" · "), can("start") && m.sel ? "tint" : "dis", can("start") && m.sel ? "start" : ""];
     const pk = pri[4] === "plugon" ? this._e.plug : pri[4] ? this._e[pri[4]] : null;
     const ro = m.busy, lockTxt = ro ? `<span class="locked"><svg viewBox="0 0 24 24"><path d="${IC.lock}"/></svg>${esc(t.during)}</span>` : "";
-    const editable = m.st === "ready" || m.st === "done";
+    const editable = m.editable;
     const temps = this._opts("temperature"), spins = this._opts("spin");
     const ti = temps.indexOf(m.temp), si = spins.indexOf(m.spin);
     const pct = (i, n) => n > 1 ? i / (n - 1) * 100 : 0;
@@ -1262,7 +1280,7 @@ class HisenseGlassCard extends HTMLElement {
   }
 
   _paneLavage(m) {
-    const t = m.t, editable = m.st === "ready" || m.st === "done", dis = editable ? "" : " disabled";
+    const t = m.t, editable = m.editable, dis = editable ? "" : " disabled";
     const order = PROGS.map((p) => p[0]).filter((o) => m.opts.includes(o)).concat(m.opts.filter((o) => !PROG[o]));
     const head = m.sel ? `<b>${esc(this._pname(m.sel))}</b>${m.left && m.st === "ready" ? " · " + esc(this._dur(m.left)) : ""}${m.busy ? " · " + esc(t.locked) : ""}` : "";
     let h = `<div class="sec">${esc(t.sec_prog)}<span>${head}</span></div>
@@ -1278,6 +1296,12 @@ class HisenseGlassCard extends HTMLElement {
       const list = this._opts("delay"), dv = this._known("delay") ? this._v("delay") : null, di = list.indexOf(dv);
       cards += `<div class="card"><h4>${g("clock")}${esc(t.delay)}</h4><div class="v">${esc(dv ? this._dname(dv) : "—")} <span class="stp"><button data-a="step" data-k="delay" data-d="-1" aria-label="−"${editable && di > 0 ? "" : " disabled"}>−</button><button data-a="step" data-k="delay" data-d="1" aria-label="+"${editable && di < list.length - 1 ? "" : " disabled"}>+</button></span></div><p>${esc(dv || m.off ? t.delay_p : t.delay_unknown)}</p></div>`;
     }
+    for (const k of ["delay_end", "extra_rinses"]) {
+      if (!this._s(k)) continue;
+      const options = this._opts(k), value = this._known(k) ? this._v(k) : null, index = options.indexOf(value);
+      cards += `<div class="card"><h4>${esc(t[k])}</h4><div class="v">${esc(value ?? "—")}
+        <span class="stp"><button data-a="step" data-k="${k}" data-d="-1" aria-label="−"${editable && index > 0 ? "" : " disabled"}>−</button><button data-a="step" data-k="${k}" data-d="1" aria-label="+"${editable && index >= 0 && index < options.length - 1 ? "" : " disabled"}>+</button></span></div></div>`;
+    }
     if (m.off) cards += `<div class="card warn"><h4>${g("power")}${esc(t["h_" + m.st])}</h4><div class="v">${esc(t.ctl_off)}</div><p>${esc(m.st === "plugoff" ? t.wake_plugoff : m.st === "off" ? t.wake_off : m.st === "unknown" ? t.sub_unknown : this._e.state)}</p></div>`;
     else if (m.blocked) cards += `<div class="card warn"><h4>${g("bolt")}${esc(t.blocked)}</h4><div class="v">${esc((this._s("start_block").attributes || {}).friendly_name || t.active)}</div></div>`;
     else { const w = this._n("power"); cards += `<div class="card"><h4>${g("bolt")}${esc(t.plug)}</h4><div class="v">${this._num(w)} W <small>${esc(t.plug_live)}</small></div><p>${esc(m.busy ? t.plug_run_p : t.plug_p)}</p></div>`; }
@@ -1289,7 +1313,7 @@ class HisenseGlassCard extends HTMLElement {
     const pl = this._s("best_plan");
     if (!pl) return null;
     const a = pl.attributes || {}, armed = this._v("best_armed") === "on", at = armed ? this._ts(this._v("best_start")) : null;
-    const start = this._ts(a.start), end = this._ts(a.end), ok = !!start && (m.st === "ready" || m.st === "done") && !m.blocked;
+    const start = this._ts(a.start), end = this._ts(a.end), ok = !!start && m.editable && !m.blocked;
     return { armed, at, start, end, ok, price: a.price, now: a.price_now };
   }
 
@@ -1397,7 +1421,7 @@ class HisenseGlassCard extends HTMLElement {
       const rest = cnt != null ? Math.max(0, e - cnt) : 0, todo = due || rest === 0, frac = cnt != null ? Math.min(1, cnt / e) : 1;
       h += `<div class="maint"><div class="cnt"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="37" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="6"/><circle cx="42" cy="42" r="37" fill="none" stroke="${todo ? "#ff9f0a" : "#4da3ff"}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(232.5 * frac).toFixed(1)} 232.5"/></svg><b>${todo ? "!" : rest}</b></div>
         <div class="mt"><h3>${esc(todo ? t.drum_todo : rest === 1 ? t.drum_next1 : fill(t.drum_next, { n: rest }))}</h3><p>${esc(fill(cnt === 1 ? t.drum_p1 : t.drum_p, { n: cnt ?? "—", e }))}</p></div>
-        ${m.opts.includes("Drum clean") ? `<button class="cap lg" data-a="prog" data-v="Drum clean"${m.st === "ready" || m.st === "done" ? "" : " disabled"}>${pic("drum")}${esc(t.drum_pick)}</button>` : ""}</div>`;
+        ${m.opts.includes("Drum clean") ? `<button class="cap lg" data-a="prog" data-v="Drum clean"${m.editable ? "" : " disabled"}>${pic("drum")}${esc(t.drum_pick)}</button>` : ""}</div>`;
     }
     const dis = m.online ? "" : " disabled", on = (k) => this._v(k) === "on";
     h += `<div class="sec">${esc(t.sec_machine)}</div>`;
@@ -1447,7 +1471,7 @@ class HisenseGlassCard extends HTMLElement {
   _dialog(m) {
     const t = m.t, d = this._dlg;
     if (!d) return this._set(this.$("dlg"), "");
-    if (((d === "start" || d === "best") && !(m.st === "ready" || m.st === "done")) || (d === "stop" && !m.busy) || (d === "plug" && m.busy)) { this._dlg = null; this.$("scr").classList.remove("has-dlg"); return this._set(this.$("dlg"), ""); }
+    if (((d === "start" || d === "best") && !m.editable) || (d === "stop" && (!m.busy || m.remoteLocked)) || (d === "plug" && m.busy)) { this._dlg = null; this.$("scr").classList.remove("has-dlg"); return this._set(this.$("dlg"), ""); }
     let h;
     if (d === "start") {
       const dv = this._known("delay") ? this._v("delay") : null, dh = dv && dv !== "None" ? parseInt(dv, 10) || 0 : 0;
@@ -1472,7 +1496,7 @@ class HisenseGlassCard extends HTMLElement {
   _click(ev) {
     const b = ev.target.closest("[data-a]"); if (!b || b.disabled) return;
     const a = b.dataset.a, v = b.dataset.v, k = b.dataset.k, E = this._e, m = this._m();
-    const editable = m.st === "ready" || m.st === "done";
+    const editable = m.editable;
     switch (a) {
       case "tab": this._tab = v; this._sheet = false; return this._render();
       case "mon": { const ms = this._months(this._hist || []), i = ms.indexOf(this._mon) + (+v || 0); if (i >= 0 && i < ms.length) this._mon = ms[i]; return this._render(); }

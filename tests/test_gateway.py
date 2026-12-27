@@ -240,6 +240,22 @@ class CommandTest(GatewayCase):
         await self.answer(c)
         self.assertEqual((await first, await second), ("ok", "ok"))
 
+    async def test_queued_send_rechecks_refusal_before_writing(self):
+        c = await self.ready_washer()
+        remote_on = True
+
+        def refusal():
+            return None if remote_on else "refused remote control inactive"
+
+        async with self.gw.lock:
+            task = asyncio.create_task(self.gw.send("Actions=2", refusal=refusal))
+            await asyncio.sleep(0)
+            self.assertFalse(task.done())
+            remote_on = False
+        self.assertEqual(await task, "refused remote control inactive")
+        await c.send(wire.HEARTBEAT)
+        self.assertEqual(await c.read(), wire.HEARTBEAT)
+
     async def test_in_flight_send_released_by_new_login(self):
         c = await self.ready_washer()
         self.gw.ack_timeout = 5

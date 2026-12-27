@@ -51,7 +51,9 @@ def pick_offsets(path, model):
         return profile
     # the file holds copies of these too (save_offsets writes every offset): an old copy must not win
     pinned = {k: v for k, v in profile.items() if k in catalog.PINNED.get(model, ())}
-    merged = {**offsets, **{k: v for k, v in profile.items() if k in catalog.UNCALIBRATED}, **pinned}
+    settings = catalog.selects_for(model).keys() | set(catalog.MODEL_SWITCHES.get(model, ()))
+    defaults = {k: v for k, v in profile.items() if "remote_control" in profile and k in settings}
+    merged = {**defaults, **offsets, **{k: v for k, v in profile.items() if k in catalog.UNCALIBRATED}, **pinned}
     ms, pm = offsets.get("machine_status"), profile.get("machine_status")
     if ("machine_status" not in pinned and isinstance(ms, dict) and isinstance(pm, dict)
             and ms.get("at") == pm.get("at")):

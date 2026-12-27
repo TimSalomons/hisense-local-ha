@@ -118,7 +118,11 @@ and are available only while both the add-on and the washer link are up.
 - Event: Cycle done, type `cycle_done`, on the non-retained topic `hisense_local/event/cycle_done`.
 - On the WF3S8043BW3, the Remote control binary sensor follows bit `0x02` of decoded status byte
   14, observed when moving the dial from Eco 40–60 to Remote. The add-on publishes its value as
-  `remote_control` on `hisense_local/state`.
+  `remote_control` on `hisense_local/state`. Buttons, selects and switches are unavailable in
+  Home Assistant until the washer reports Remote on. Direct MQTT commands return
+  `refused remote control inactive` while Remote is off or its state is unknown.
+  The companion entities named **Current …** show the reported settings even while Remote is off.
+  Their values are also published in the `settings` object on `hisense_local/state`.
 
 Commands go to `hisense_local/set/<property>`. Each result is published on `hisense_local/result`:
 `ok`, `refused err=N`, `no ack`, `not captured`, `not offered`, `washer offline`, `logging in` or

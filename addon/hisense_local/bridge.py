@@ -59,6 +59,7 @@ class Bridge:
         self.gate = gate if gate is not None else gatelib.Gate(zone=None)
         self.model, self.last_login, self.last_frame = model, None, None
         self.catalog_selects = catalog.selects_for(model)
+        self.remote_required = "remote_control" in catalog.PROFILES.get(model, {})
         self.unnamed_status = set()  # (State byte, program) pairs already logged as unnamed
         self.prev_status = None  # State of the last readable frame on this link; None after a (re)login
         self.cycle = None  # the cycle seen running: start, settings, last energy and water
@@ -90,16 +91,27 @@ class Bridge:
 
     def components(self):
         both = {"avty": [{"t": f"{BASE}/alive"}, {"t": f"{BASE}/washer"}], "avty_mode": "all"}
+        controls = both
+        if self.remote_required:
+            remote = {"t": f"{BASE}/state",
+                      "value_template": "{{ 'online' if value_json.remote_control == 'ON' else 'offline' }}"}
+            controls = dict(both, avty=[*both["avty"], remote])
         cmps = {}
         for prop, (key, names) in self.selects.items():
-            cmps[key] = dict(both, p="select", name=catalog.ENTITY_NAMES[key], cmd_t=f"{BASE}/set/{prop}",
+            cmps[key] = dict(controls, p="select", name=catalog.ENTITY_NAMES[key], cmd_t=f"{BASE}/set/{prop}",
                              options=list(names.values()), val_tpl=f"{{{{ value_json.{prop} }}}}")
         for prop in self.switches:
-            cmps[prop.lower()] = dict(both, p="switch", name=catalog.SWITCH_NAMES.get(prop, prop), cmd_t=f"{BASE}/set/{prop}",
+            cmps[prop.lower()] = dict(controls, p="switch", name=catalog.SWITCH_NAMES.get(prop, prop),
+                                      cmd_t=f"{BASE}/set/{prop}",
                                       pl_on="1", pl_off="0", stat_on="ON", stat_off="OFF",
                                       val_tpl=f"{{{{ value_json.{prop} }}}}")
+        if self.remote_required:
+            for key, component in list(cmps.items()):
+                platform = "binary_sensor" if component["p"] == "switch" else "sensor"
+                cmps[f"current_{key}"] = dict(both, p=platform, name=f"Current {component['name'].lower()}",
+                                             val_tpl=f"{{{{ value_json.settings.{key} }}}}")
         for key, (prop, value) in self.buttons.items():
-            cmps[key] = dict(both, p="button", name=catalog.ENTITY_NAMES[key], cmd_t=f"{BASE}/set/{prop}",
+            cmps[key] = dict(controls, p="button", name=catalog.ENTITY_NAMES[key], cmd_t=f"{BASE}/set/{prop}",
                              pl_prs=str(value))
         for field in self.offsets:
             if field in catalog.BINARY_SENSOR_NAMES:
@@ -201,7 +213,9 @@ class Bridge:
             result = "not offered"
         else:
             delay = self.current("DelayStartTime") if label == "Actions=2" else 0  # known only once acked
-            result = self.gate.refusal(label, delay if type(delay) is int else 0) or await self.gateway.send(label)
+            result = self.gate.refusal(label, delay if type(delay) is int else 0)
+            if result is None:
+                result = await self.gateway.send(label, refusal=self.remote_refusal)
         log.info("command %s -> %s", label, result)
         if result == "no ack":
             if self.no_ack_at is None:
@@ -216,6 +230,11 @@ class Bridge:
         self.client.publish(f"{BASE}/result", json.dumps({"label": label, "result": result}), qos=0)
         self.publish_state()  # a refused change snaps back in the UI
         return result
+
+    def remote_refusal(self):
+        if self.remote_required and (self.asleep or self.current("remote_control") != "ON"):
+            return "refused remote control inactive"
+        return None
 
     def on_status(self, values):
         self.values, self.no_ack_at, self.last_frame = values, None, self.clock()
@@ -246,6 +265,8 @@ class Bridge:
         self.no_ack_at = None
         if not ready:
             self.acked.clear()  # ack-based state is unknown after a reconnect
+            if self.remote_required:
+                self.values = None  # Remote must be reported on the current link.
             # the first frame of a new login is never an edge, and a start seen before it may be stale
             self.prev_status, self.cycle = None, None
         else:
@@ -347,6 +368,8 @@ class Bridge:
                 if field in catalog.BINARY_SENSOR_NAMES and value not in ("ON", "OFF"):
                     value = None
                 out[field] = value
+        if self.remote_required:
+            out["settings"] = self.reported_settings()
         if "machine_status" in out and not isinstance(out["machine_status"], str):
             raw = out["machine_status"]
             key = (raw, out.get("Selected_program_ID"))
@@ -362,6 +385,8 @@ class Bridge:
             out["machine_status"] = "off"
             if "phase" in out:
                 out["phase"] = "idle"
+        if self.asleep and "remote_control" in out:
+            out["remote_control"] = None
         session = self.gateway.session
         mode = self.mode
         if self.capture is not None:
@@ -374,6 +399,17 @@ class Bridge:
         out.update(last_result=self.last_result, frames=len(session.labels) if session else 0,
                    session=session.id[:4] if session else None, mode=mode)
         return out
+
+    def reported_settings(self):
+        values = None if self.asleep else self.values
+        settings = {}
+        for prop, (key, _) in self.selects.items():
+            value = self.read(values, prop) if values is not None else None
+            settings[key] = self.value_name(prop, value)
+        for prop in self.switches:
+            value = self.read(values, prop) if values is not None else None
+            settings[prop.lower()] = {0: "OFF", 1: "ON"}.get(value)
+        return settings
 
     def publish_state(self):
         self.client.publish(f"{BASE}/state", json.dumps(self.state()), qos=0, retain=True)
