@@ -1,5 +1,5 @@
 // hisense-glass-card: a Lovelace card for a Hisense washer driven by the hisense-local add-on. Plain web component, no build step.
-const VERSION = "0.1.23";
+const VERSION = "0.1.24";
 const ASSET = new URL(".", import.meta.url).href; // washer.jpg, prog/*.png and the font sit next to this file
 
 // ---------- strings: one table per language, same keys (the harness checks it) ----------
@@ -36,7 +36,7 @@ const T = {
     dlg_plug: "Couper la prise ?", dlg_plug_p: "La machine perd son alimentation et s'éteint.", plug_cut: "Couper", dlg_stop: "Arrêter le cycle ?", dlg_stop_p: "{p}, reste {n} min. Le cycle s'arrête et ne reprend pas où il en était.", lcd_end: "Fin", alt: "Lave-linge Hisense, vue de face", details: "Détails",
     o_Cold: "Froid", o_nospin: "Sans", o_none: "Aucun",
     prog: { "Eco 40-60": "Eco 40-60", "Quick 15'": "Rapide 15'", Refresh: "Rafraîchissement", "Power 30'": "Power 30'", Cotton: "Coton", Synthetics: "Synthétiques", Auto: "Auto", "Baby care": "Spécial bébé", "Allergy care": "Anti-allergie", "Pet hair": "Animaux", "Full load": "Charge pleine", Bedding: "Linge de lit", Wool: "Laine", Sportswear: "Textiles sport", Duvet: "Couette", "Rinse + spin": "Rinçage + Essorage", "Drum clean": "Nettoyage tambour", "Spin only": "Essorage" },
-    opt: { steam: "Vapeur", prewash: "Prélavage", extra_rinse: "Rinçage +", anti_crease: "Anti-froissage", dose_aid: "Dosage auto", stain_removal: "Anti-taches", intensive_wash: "Intensif", quiet: "Silencieux", half_load: "Demi-charge", cold_wash: "Lavage à froid", eco_mode: "Mode éco", quicker: "Plus rapide", time_save: "Gain de temps", gentle_dry: "Séchage doux", uv_light: "Lumière UV", sound: "Son" },
+    opt: { steam: "Vapeur", prewash: "Prélavage", extra_rinse: "Rinçage +", anti_crease: "Anti-froissage", dose_aid: "Dosage auto", stain_removal: "Anti-taches", intensive_wash: "Intensif", quiet: "Silencieux", half_load: "Demi-charge", cold_wash: "Lavage à froid", eco_mode: "Mode éco", quicker: "Plus rapide", time_save: "Gain de temps", gentle_dry: "Séchage doux", uv_light: "Lumière UV", mute: "Muet" },
   },
   en: {
     eyebrow: "Washer", h_ready: "Ready", h_running: "Running", h_stopped: "Paused", h_done: "Done", h_off: "Asleep", h_plugoff: "Plug off", h_missing: "Not found", h_unknown: "Unknown state", sub_unknown: "The add-on cannot name the washer's state",
@@ -70,7 +70,7 @@ const T = {
     dlg_plug: "Switch the plug off?", dlg_plug_p: "The washer loses its power and switches off.", plug_cut: "Switch off", dlg_stop: "Stop the cycle?", dlg_stop_p: "{p}, {n} min left. The cycle stops and will not resume where it was.", lcd_end: "End", alt: "Hisense washer, front view", details: "Details",
     o_Cold: "Cold", o_nospin: "None", o_none: "None",
     prog: { "Eco 40-60": "Eco 40-60", "Quick 15'": "Quick 15'", Refresh: "Refresh", "Power 30'": "Power 30'", Cotton: "Cotton", Synthetics: "Synthetics", Auto: "Auto", "Baby care": "Baby care", "Allergy care": "Allergy care", "Pet hair": "Pet hair", "Full load": "Full load", Bedding: "Bedding", Wool: "Wool", Sportswear: "Sportswear", Duvet: "Duvet", "Rinse + spin": "Rinse + spin", "Drum clean": "Drum clean", "Spin only": "Spin only" },
-    opt: { steam: "Steam", prewash: "Prewash", extra_rinse: "Extra rinse", anti_crease: "Anti-crease", dose_aid: "Dose aid", stain_removal: "Stain removal", intensive_wash: "Intensive", quiet: "Quiet", half_load: "Half load", cold_wash: "Cold wash", eco_mode: "Eco mode", quicker: "Quicker", time_save: "Time save", gentle_dry: "Gentle dry", uv_light: "UV light", sound: "Sound" },
+    opt: { steam: "Steam", prewash: "Prewash", extra_rinse: "Extra rinse", anti_crease: "Anti-crease", dose_aid: "Dose aid", stain_removal: "Stain removal", intensive_wash: "Intensive", quiet: "Quiet", half_load: "Half load", cold_wash: "Cold wash", eco_mode: "Eco mode", quicker: "Quicker", time_save: "Time save", gentle_dry: "Gentle dry", uv_light: "UV light", mute: "Mute" },
   },
 };
 // the 18 programs in dial order (the select lists them by program id): option, picture, usual minutes (only a fallback for the ring)

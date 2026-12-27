@@ -40,8 +40,8 @@ def steps(with_cycle, model=""):
         out += sorted(((prop, v) for v in names.get(prop, ())), key=lambda s: (s[1] == 0, s[1]))  # off comes last
     out.append(("Selected_program_ID", 42))
     for prop in catalog.MODEL_SWITCHES.get(model, catalog.SWITCH_NAMES):
-        # A request for the current sound setting can be a no-op. Capture both transitions.
-        values = (1, 0, 1) if prop == "Sound_setting" else (1, 0)
+        # Capture both mute transitions from either starting state and finish with sound enabled.
+        values = (0, 1, 0) if prop == "mute" else (1, 0)
         out += [(prop, value) for value in values]
     if with_cycle:
         out += catalog.cycle_steps(model)

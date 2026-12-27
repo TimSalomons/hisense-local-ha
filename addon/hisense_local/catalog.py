@@ -169,7 +169,6 @@ SWITCH_NAMES = {  # any other property recorded with both 0 and 1 becomes a swit
     "UV_Light": "UV light",
     "Child_lock": "Child lock",
     "DownLight": "Drum light",
-    "Sound_setting": "Sound",
 }
 
 MODEL_SWITCHES = {
@@ -177,7 +176,7 @@ MODEL_SWITCHES = {
         "Prewash": SWITCH_NAMES["Prewash"],
         "Steam": SWITCH_NAMES["Steam"],
         "Time_Save": SWITCH_NAMES["Time_Save"],
-        "Sound_setting": "Sound",
+        "mute": "Mute",
     },
 }
 
@@ -185,7 +184,7 @@ SWITCH_ICONS = {
     "Prewash": "mdi:washing-machine",
     "Steam": "mdi:heat-wave",
     "Time_Save": "mdi:clock-fast",
-    "Sound_setting": "mdi:volume-high",
+    "mute": "mdi:volume-off",
 }
 
 # Recorded but not exposed in v1: dose amounts, water level, soil level, spin_time.
@@ -223,7 +222,7 @@ SENSOR_NAMES = {  # field -> (name, unit)
     "error_code": ("Error code", None),
     "cycle_energy": ("Cycle energy", "kWh"),
     "cycle_water": ("Cycle water", "L"),
-    "Sound_setting": ("Sound", None),
+    "mute": ("Mute", None),
 }
 BINARY_SENSOR_NAMES = {"remote_control": "Remote control"}
 
@@ -327,7 +326,7 @@ PROFILES = {
         "Steam": {"at": 22, "map": {str(v): int(bool(v & 0x80)) for v in range(255)}},
         "Prewash": {"at": 22, "map": {str(v): int(bool(v & 0x10)) for v in range(255)}},
         "Time_Save": {"at": 22, "map": {str(v): int(bool(v & 0x01)) for v in range(255)}},
-        "Sound_setting": {"at": 22, "map": {str(v): int((v & 0x04) == 0) for v in range(255)}},
+        "mute": {"at": 22, "map": {str(v): int(bool(v & 0x04)) for v in range(255)}},
         "Door_status": {"at": 26, "map": {str(v): int(bool(v & 0x20)) for v in range(255)}},
         "minutes_left": {"word": 28},
         "cycle_energy": {"sum": [[63, 1], [64, 0.01]]},  # scale still needs verification on the WF3S
@@ -344,5 +343,5 @@ PROFILES = {
 # Readings where the profile wins over a calibration, which has no way to find their form.
 PINNED = {
     "WD3S8043BB3": ("dry_time", "Time_Save", "minutes_left", "machine_status"),
-    "WF3S8043BW3": ("Time_Save", "Sound_setting", "minutes_left", "machine_status", "remote_control"),
+    "WF3S8043BW3": ("Time_Save", "mute", "minutes_left", "machine_status", "remote_control"),
 }
