@@ -266,7 +266,7 @@ async def calibrate_async(args, opts):
         log.error("washer did not log in within 10 minutes")
         return 1
     task = asyncio.ensure_future(calibrate.run(gw, lambda: latest[-1] if latest else None,
-                                               with_cycle=args.with_cycle))
+                                               with_cycle=args.with_cycle, model=opts.get("model", "")))
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):  # stopping the add-on still restores the washer
         loop.add_signal_handler(sig, task.cancel)

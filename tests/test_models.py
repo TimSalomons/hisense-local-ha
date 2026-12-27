@@ -9,6 +9,7 @@ from hisense_local import app, calibrate, catalog, wire
 from hisense_local import bridge as bridgelib
 from tests import fakes
 from tests.test_bridge import StubClient, StubGateway
+from tools import capture_drive
 
 MODEL = "WD3S8043BB3"
 LABELS = ["Selected_program_ID=7", "Selected_program_ID=41", "temperature=6", "Spin_speed_rpm=14",
@@ -78,6 +79,35 @@ class TablesTest(unittest.TestCase):
         for model, profile in catalog.PROFILES.items():
             self.assertEqual([k for k, v in profile.items() if not wire.valid_spec(v)], [])
             self.assertLessEqual(set(catalog.PINNED.get(model, ())), set(profile))
+
+
+class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
+    def test_capture_cycle_uses_the_model_actions(self):
+        model = "WF3S8043BW3"
+        settings = capture_drive.steps(False, model)
+        self.assertEqual(capture_drive.steps(True, model), settings + [
+            ("Selected_program_ID", 11), ("Actions", 2), ("Actions", 3), ("Actions", 2), ("Actions", 4),
+        ])
+        self.assertEqual(capture_drive.steps(True, MODEL)[-4:], [
+            ("Actions", 2), ("Remote_hold", 1), ("Remote_hold", 0), ("Actions", 1),
+        ])
+
+    async def test_wf3s_buttons_use_captured_actions(self):
+        labels = ["Actions=1", "Actions=2", "Actions=3", "Actions=4", "Remote_hold=0", "Remote_hold=1"]
+        gateway = StubGateway(fakes.FakeSession(labels).session())
+        bridge = bridgelib.Bridge(StubClient(), asyncio.get_running_loop(), gateway, model="WF3S8043BW3")
+        components = bridge.components()
+        self.assertEqual({key: (component["cmd_t"], component["pl_prs"])
+                          for key, component in components.items() if component["p"] == "button"},
+                         {key: ("hisense_local/set/Actions", value)
+                          for key, value in {"start": "2", "pause": "3", "resume": "2", "stop": "4"}.items()})
+        self.assertNotIn("remote_hold", components)
+        self.assertEqual(await bridge.command("Actions", "1"), "not offered")
+        bridge.gate.set_inhibit("on")
+        self.assertEqual(await bridge.command("Actions", "2"), "refused inhibit")
+        self.assertEqual(await bridge.command("Actions", "3"), "ok")
+        self.assertEqual(await bridge.command("Actions", "4"), "ok")
+        self.assertEqual(gateway.sent, ["Actions=3", "Actions=4"])
 
 
 class WasherDryerReadingsTest(unittest.TestCase):

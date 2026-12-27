@@ -141,7 +141,7 @@ def state_candidates(timeline):
     """
     marks = [k for k, e in enumerate(timeline) if e.get("result") == "ok"]
     start = next((k for k in marks if timeline[k]["label"] == "Actions=2"), None)
-    stop = next((k for k in marks if timeline[k]["label"] == "Actions=1"), None)
+    stop = next((k for k in marks if timeline[k]["label"] in ("Actions=1", "Actions=4")), None)
     if start is None or stop is None or stop < start:
         return []
     rows = lambda a, b: [e["values"] for e in timeline[a:b] if e.get("values")]
@@ -217,13 +217,15 @@ class Learner:
         return out
 
 
-async def run(gateway, latest, *, with_cycle=False, pause=1.0, cycle_wait=(20, 10, 10, 10)):
+async def run(gateway, latest, *, with_cycle=False, pause=1.0, cycle_wait=(20, 10, 10, 10), model=""):
     """latest() returns the last decoded status (list) or None."""
     snapshot = latest()
     steps, timeline = [], []
     started = False
     report = {"started": time.time(), "steps": steps, "timeline": timeline}
     labels = plan(gateway.session.labels)
+    cycle = [f"{prop}={value}" for prop, value in catalog.cycle_steps(model)]
+    stop = cycle[-1]
     try:
         for label in labels:
             result, values = await gateway.exchange(label)
@@ -234,19 +236,17 @@ async def run(gateway, latest, *, with_cycle=False, pause=1.0, cycle_wait=(20, 1
             if result in ("washer offline", "logging in"):
                 raise RuntimeError(f"washer link lost at {label}")
             await asyncio.sleep(pause)
-        cycle = (f"Selected_program_ID={catalog.QUICK_PROGRAM}", "Actions=2", "Remote_hold=1",
-                 "Remote_hold=0", "Actions=1")
         if with_cycle and not set(cycle) <= set(gateway.session.labels):
             log.warning("cycle skipped: it needs the quick program, start, pause, resume and stop frames")
             with_cycle = False
         if with_cycle:
-            for label, wait in zip(cycle, (2,) + tuple(cycle_wait)):
-                started = started or label == "Actions=2"  # an unacknowledged START may still have started
+            for index, (label, wait) in enumerate(zip(cycle, (2,) + tuple(cycle_wait))):
+                started = started or index == 1  # an unacknowledged START may still have started
                 result, _ = await gateway.exchange(label)
-                if label == "Actions=1" and result == "ok":
+                if label == stop and result == "ok":
                     started = False
                 timeline.append({"t": time.time(), "label": label, "result": result})
-                if result != "ok" and label in cycle[:2]:
+                if result != "ok" and index < 2:
                     log.warning("cycle abandoned: %s -> %s", label, result)
                     break  # never start on another program, never time a cycle that did not start
                 end = time.time() + wait
@@ -256,7 +256,7 @@ async def run(gateway, latest, *, with_cycle=False, pause=1.0, cycle_wait=(20, 1
     finally:
         restore = []
         if started:  # aborted mid-cycle: stop the drum before anything else
-            restore.append(("Actions=1", (await gateway.exchange("Actions=1"))[0]))
+            restore.append((stop, (await gateway.exchange(stop))[0]))
         try:
             found, ambiguous = derive(steps, timeline)
         except Exception as exc:  # the washer is put back whatever the analysis does

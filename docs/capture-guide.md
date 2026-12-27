@@ -136,6 +136,10 @@ Add `--with-cycle` to also record start, pause, resume and stop on the quick pro
 really turns, so it must be empty. Without these frames Home Assistant gets no start, pause,
 resume or stop buttons.
 
+For the WF3S8043BW3, use `--model WF3S8043BW3 --with-cycle`. The start and resume
+buttons share the `Actions=2` frame. Pause uses `Actions=3` and stop uses
+`Actions=4`. Capture those labels to make the buttons available on this model.
+
 ### With the vendor app and Home Assistant (no computer needed)
 
 You can make each change in the vendor app instead. Before each change, publish its label to

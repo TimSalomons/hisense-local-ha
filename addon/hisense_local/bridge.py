@@ -75,11 +75,14 @@ class Bridge:
             values = sorted(v for v in self.available.get(prop, ()) if v in names)
             if values:
                 selects[prop] = (key, {v: names[v] for v in values})
+        button_commands = catalog.buttons_for(self.model)
         button_props = {p for p, _ in catalog.BUTTONS.values()}
+        button_props.update(p for p, _ in button_commands.values())
         switches = sorted(p for p, vals in self.available.items()
                           if vals >= {0, 1} and len(vals) == 2 and p not in button_props
                           and p not in self.catalog_selects and p not in catalog.NOT_EXPOSED)
-        buttons = {k: pv for k, pv in catalog.BUTTONS.items() if pv[1] in self.available.get(pv[0], ())}
+        buttons = {key: (prop, value) for key, (prop, value) in button_commands.items()
+                   if value in self.available.get(prop, ())}
         return selects, switches, buttons
 
     def components(self):

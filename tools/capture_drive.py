@@ -38,8 +38,7 @@ def steps(with_cycle, model=""):
     for prop in catalog.SWITCH_NAMES:
         out += [(prop, 1), (prop, 0)]
     if with_cycle:
-        out += [("Selected_program_ID", catalog.QUICK_PROGRAM), ("Actions", 2), ("Remote_hold", 1),
-                ("Remote_hold", 0), ("Actions", 1)]
+        out += catalog.cycle_steps(model)
     return out
 
 

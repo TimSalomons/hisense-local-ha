@@ -137,6 +137,20 @@ BUTTONS = {  # entity key -> (property, value)
     "stop": ("Actions", 1),
 }
 
+MODEL_BUTTONS = {
+    "WF3S8043BW3": {
+        "start": ("Actions", 2),
+        "pause": ("Actions", 3),
+        "resume": ("Actions", 2),
+        "stop": ("Actions", 4),
+    },
+}
+
+
+def buttons_for(model):
+    return MODEL_BUTTONS.get(model, BUTTONS)
+
+
 SWITCH_NAMES = {  # any other property recorded with both 0 and 1 becomes a switch
     "ColdWash": "Cold wash",
     "Extra_Rinse": "Extra rinse",
@@ -209,6 +223,12 @@ CALIBRATION_PROPS = ["Selected_program_ID", "temperature", "Spin_speed_rpm", "De
                      "Child_lock", "DownLight"] + [p for p in SWITCH_NAMES if p not in ("Child_lock", "DownLight")]
 QUICK_PROGRAM = 11
 DEFAULT_PROGRAM = 9
+
+
+def cycle_steps(model):
+    buttons = buttons_for(model)
+    return [("Selected_program_ID", QUICK_PROGRAM),
+            *(buttons[action] for action in ("start", "pause", "resume", "stop"))]
 
 
 # Program steps as the WD3S series numbers them, named after connectlife-ha's Current_program_phase
