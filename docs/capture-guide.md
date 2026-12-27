@@ -139,6 +139,9 @@ resume or stop buttons.
 For the WF3S8043BW3, use `--model WF3S8043BW3 --with-cycle`. The start and resume
 buttons share the `Actions=2` frame. Pause uses `Actions=3` and stop uses
 `Actions=4`. Capture those labels to make the buttons available on this model.
+The driver checks the washer's cloud status between cycle commands. If pause
+cannot be confirmed, it skips resume and attempts to stop. The results file
+records both the stored frame sequence and any status confirmation or timeout.
 
 ### With the vendor app and Home Assistant (no computer needed)
 

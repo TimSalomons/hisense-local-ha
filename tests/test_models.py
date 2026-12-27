@@ -4,6 +4,8 @@ import json
 import os
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 from hisense_local import app, calibrate, catalog, wire
 from hisense_local import bridge as bridgelib
@@ -91,6 +93,49 @@ class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(capture_drive.steps(True, MODEL)[-4:], [
             ("Actions", 2), ("Remote_hold", 1), ("Remote_hold", 0), ("Actions", 1),
         ])
+
+    async def test_wf3s_cycle_waits_for_each_state_and_skips_resume_if_pause_is_refused(self):
+        events = []
+
+        async def send(prop, value, *, stage):
+            events.append((stage, f"{prop}={value}"))
+            if stage in ("pause", "pause_retry"):
+                return {"stage": stage, "error": "code=160003 description='Command status mutex'"}
+            return {"stage": stage, "seq": 10}
+
+        async def confirm(record, expected, *, program=None):
+            events.append((record["stage"], expected, program))
+            return True
+
+        self.assertFalse(await capture_drive.verified_cycle("WF3S8043BW3", send, confirm))
+        self.assertEqual(events, [
+            ("quick", "Selected_program_ID=11"), ("quick", (1,), 11),
+            ("start", "Actions=2"), ("start", (2,), None),
+            ("pause", "Actions=3"), ("pause", (2,), None),
+            ("pause_retry", "Actions=3"), ("stop", "Actions=4"), ("stop", (0, 1), None),
+        ])
+
+    async def test_wf3s_cycle_checks_that_the_washer_stopped_after_a_stored_frame(self):
+        send = AsyncMock(side_effect=lambda prop, value, *, stage: {"stage": stage, "seq": 10})
+        confirm = AsyncMock(side_effect=[True, True, True, True, False])
+        self.assertFalse(await capture_drive.verified_cycle("WF3S8043BW3", send, confirm))
+        self.assertEqual([call.kwargs["stage"] for call in send.await_args_list],
+                         ["quick", "start", "pause", "resume", "stop"])
+
+    async def test_cloud_state_poll_waits_for_the_selected_washer_and_program(self):
+        wrong_washer = SimpleNamespace(puid="other", offline_state=1,
+                                       status_list={"machine_status": 1, "Selected_program_ID": 11})
+        wrong_program = SimpleNamespace(puid="target", offline_state=1,
+                                        status_list={"machine_status": 1, "Selected_program_ID": 8})
+        right_program = SimpleNamespace(puid="target", offline_state=1,
+                                        status_list={"machine_status": "1", "Selected_program_ID": "11"})
+        api = SimpleNamespace(get_appliances=AsyncMock(side_effect=[
+            [wrong_washer, wrong_program], [wrong_washer, right_program],
+        ]))
+        with patch.object(capture_drive, "CYCLE_POLL_INTERVAL", 0):
+            status = await capture_drive.wait_for_state(api, "target", (1,), program=11)
+        self.assertEqual(status, "1")
+        self.assertEqual(api.get_appliances.await_count, 2)
 
     async def test_wf3s_buttons_use_captured_actions(self):
         labels = ["Actions=1", "Actions=2", "Actions=3", "Actions=4", "Remote_hold=0", "Remote_hold=1"]
