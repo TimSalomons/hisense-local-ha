@@ -125,14 +125,14 @@ class CalibrateTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Child_lock=0", tail)
 
     async def test_wf3s_cycle_retries_the_model_stop(self):
-        washer = FakeWasherState(LABELS + ["Actions=3", "Actions=4"], fail_at="Actions=4")
+        washer = FakeWasherState(LABELS + ["Actions=3", "Actions=4"], fail_at="Actions=1")
         report = await calibrate.run(washer, washer.latest, model="WF3S8043BW3", with_cycle=True,
                                      pause=0, cycle_wait=(0, 0, 0, 0))
         self.assertEqual([entry["label"] for entry in report["timeline"] if "label" in entry],
-                         ["Selected_program_ID=11", "Actions=2", "Actions=3", "Actions=2", "Actions=4"])
-        self.assertEqual(report["restored"][0], ("Actions=4", "washer offline"))
-        self.assertEqual(washer.sent.count("Actions=4"), 2)
-        self.assertNotIn("Actions=1", washer.sent)
+                         ["Selected_program_ID=11", "Actions=2", "Actions=3", "Actions=2", "Actions=1"])
+        self.assertEqual(report["restored"][0], ("Actions=1", "washer offline"))
+        self.assertEqual(washer.sent.count("Actions=1"), 2)
+        self.assertNotIn("Actions=4", washer.sent)
 
 
 if __name__ == "__main__":

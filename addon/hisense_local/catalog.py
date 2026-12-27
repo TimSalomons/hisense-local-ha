@@ -142,7 +142,7 @@ MODEL_BUTTONS = {
         "start": ("Actions", 2),
         "pause": ("Actions", 3),
         "resume": ("Actions", 2),
-        "stop": ("Actions", 1),
+        "stop": ("Actions", 1),  # Power Off cancels the cycle on the tested washer.
     },
 }
 
@@ -313,7 +313,7 @@ PROFILES = {
         "machine_status": {"at": 16, "map": {"3": "stopped", "34": "ready", "35": "ready",
                                              "36": "ready", "39": "ready", "43": "ready",
                                              "67": "running", "68": "running", "71": "running",
-                                             "74": "done"}},
+                                             "74": "done", "99": "paused"}},
         "phase": {"at": 16, "map": {**{str(v): "idle" for v in (3, 34, 35, 36, 39, 43)},
                                     "67": PHASES[3], "68": PHASES[4], "71": PHASES[7], "74": PHASES[10]}},
     },

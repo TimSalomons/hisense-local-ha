@@ -88,7 +88,7 @@ class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
         model = "WF3S8043BW3"
         settings = capture_drive.steps(False, model)
         self.assertEqual(capture_drive.steps(True, model), settings + [
-            ("Selected_program_ID", 11), ("Actions", 2), ("Actions", 3), ("Actions", 2), ("Actions", 4),
+            ("Selected_program_ID", 11), ("Actions", 2), ("Actions", 3), ("Actions", 2), ("Actions", 1),
         ])
         self.assertEqual(capture_drive.steps(True, MODEL)[-4:], [
             ("Actions", 2), ("Remote_hold", 1), ("Remote_hold", 0), ("Actions", 1),
@@ -112,7 +112,7 @@ class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
             ("quick", "Selected_program_ID=11"), ("quick", (1,), 11),
             ("start", "Actions=2"), ("start", (2,), None),
             ("pause", "Actions=3"), ("pause", (2,), None),
-            ("pause_retry", "Actions=3"), ("stop", "Actions=4"), ("stop", (0, 1), None),
+            ("pause_retry", "Actions=3"), ("stop", "Actions=1"), ("stop", (0, 1), None),
         ])
 
     async def test_wf3s_cycle_checks_that_the_washer_stopped_after_a_stored_frame(self):
@@ -145,14 +145,35 @@ class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({key: (component["cmd_t"], component["pl_prs"])
                           for key, component in components.items() if component["p"] == "button"},
                          {key: ("hisense_local/set/Actions", value)
-                          for key, value in {"start": "2", "pause": "3", "resume": "2", "stop": "4"}.items()})
+                          for key, value in {"start": "2", "pause": "3", "resume": "2", "stop": "1"}.items()})
         self.assertNotIn("remote_hold", components)
-        self.assertEqual(await bridge.command("Actions", "1"), "not offered")
+        self.assertEqual(await bridge.command("Actions", "4"), "not offered")
         bridge.gate.set_inhibit("on")
         self.assertEqual(await bridge.command("Actions", "2"), "refused inhibit")
         self.assertEqual(await bridge.command("Actions", "3"), "ok")
-        self.assertEqual(await bridge.command("Actions", "4"), "ok")
-        self.assertEqual(gateway.sent, ["Actions=3", "Actions=4"])
+        self.assertEqual(await bridge.command("Actions", "1"), "ok")
+        self.assertEqual(gateway.sent, ["Actions=3", "Actions=1"])
+
+    async def test_wf3s_reports_state_99_as_paused_and_keeps_the_cycle(self):
+        model = "WF3S8043BW3"
+        client = StubClient()
+        bridge = bridgelib.Bridge(client, asyncio.get_running_loop(), StubGateway(None),
+                                  model=model, offsets=catalog.PROFILES[model])
+        values = [0] * 104
+        values[18], values[29] = 11, 15
+        values[16] = 35
+        bridge.on_status(values)
+        values[16] = 67
+        bridge.on_status(values)
+        cycle = bridge.cycle
+        self.assertIsNotNone(cycle)
+        values[16] = 99
+        bridge.on_status(values)
+        self.assertEqual(client.last("hisense_local/state")["machine_status"], "paused")
+        values[16] = 67
+        bridge.on_status(values)
+        self.assertEqual(client.last("hisense_local/state")["machine_status"], "running")
+        self.assertIs(bridge.cycle, cycle)
 
 
 class WasherDryerReadingsTest(unittest.TestCase):
