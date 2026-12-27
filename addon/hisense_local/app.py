@@ -46,6 +46,8 @@ def pick_offsets(path, model):
     Readings no calibration step looks for, or could express, always come from the built-in profile."""
     offsets = load_offsets(path)
     profile = {k: v for k, v in catalog.PROFILES.get(model, {}).items() if wire.valid_spec(v)}
+    if "Sound_setting" in profile:
+        offsets.pop("sound_enabled", None)  # Older calibrations carry this reading under its sensor name.
     if not offsets and profile:
         log.info("no calibration yet: using the built-in %s readings", model)
         return profile

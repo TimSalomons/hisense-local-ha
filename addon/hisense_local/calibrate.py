@@ -24,7 +24,7 @@ def plan(labels, model=""):
     steps += [("dry_time", v) for v in (1, 2, 3, 30, 0)]
     steps += [("ExtraRinseNum", v) for v in (1, 2, 0)]
     steps.append(("Selected_program_ID", 42))  # accepts most options
-    for prop in catalog.CALIBRATION_PROPS:
+    for prop in catalog.MODEL_SWITCHES.get(model, catalog.CALIBRATION_PROPS):
         if prop not in catalog.SELECTS:
             steps += [(prop, 1), (prop, 0)]
     if model in catalog.MODEL_SWITCHES:

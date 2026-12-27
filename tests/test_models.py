@@ -107,12 +107,13 @@ class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_wf3s_only_offers_supported_switches_and_delay_end(self):
         model = "WF3S8043BW3"
-        switches = ("Prewash", "Steam", "Time_Save")
+        switches = ("Prewash", "Steam", "Time_Save", "Sound_setting")
         scheduled = ("DelayEndTime", "DelayStartTime")
         extras = ("DownLight", "Child_lock", "OtherOption")
         steps = capture_drive.steps(False, model)
-        self.assertEqual([(prop, value) for prop, value in steps if prop not in catalog.selects_for(model)],
-                         [(prop, value) for prop in switches for value in (1, 0)])
+        self.assertEqual({(prop, value) for prop, value in steps if prop not in catalog.selects_for(model)},
+                         {(prop, value) for prop in switches for value in (1, 0)})
+        self.assertEqual([value for prop, value in steps if prop == "Sound_setting"], [1, 0, 1])
         self.assertIn(("DelayEndTime", 1), steps)
 
         labels = [f"{prop}={value}" for prop in switches + scheduled + extras for value in (0, 1)]
@@ -124,7 +125,7 @@ class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
         bridge.on_status(values)
         components = bridge.components()
         self.assertEqual({key for key, component in components.items() if component["p"] == "switch"},
-                         {"prewash", "steam", "time_save"})
+                         {"prewash", "steam", "time_save", "sound_setting"})
         self.assertEqual(components["delay_end"]["p"], "select")
         self.assertEqual(await bridge.command("DelayStartTime", "1"), "not offered")
         self.assertEqual(await bridge.command("DownLight", "1"), "not offered")
@@ -132,6 +133,39 @@ class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(gateway.sent, ["DelayEndTime=1"])
         self.assertEqual(set(calibrate.plan(labels, model)),
                          {f"{prop}={value}" for prop in switches + ("DelayEndTime",) for value in (0, 1)})
+
+    async def test_wf3s_sound_switch_uses_sound_setting_and_reports_muted_state(self):
+        model = "WF3S8043BW3"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "status_offsets.json")
+            with open(path, "w") as fh:
+                json.dump({"offsets": {"sound_enabled": 22}}, fh)
+            offsets = app.pick_offsets(path, model)
+        self.assertNotIn("sound_enabled", offsets)
+
+        loop = asyncio.get_running_loop()
+        labels = ["Sound_setting=0", "Sound_setting=1"]
+        gateway = StubGateway(fakes.FakeSession(labels).session())
+        bridge = bridgelib.Bridge(StubClient(), loop, gateway, model=model, offsets=offsets)
+        switch = bridge.components()["sound_setting"]
+        self.assertEqual((switch["name"], switch["p"], switch["cmd_t"], switch["pl_off"], switch["pl_on"]),
+                         ("Sound", "switch", "hisense_local/set/Sound_setting", "0", "1"))
+        values = [0] * 104
+        values[14], values[22] = 3, 0x04
+        bridge.on_status(values)
+        self.assertEqual(bridge.state()["Sound_setting"], "OFF")
+        self.assertEqual(await bridge.command("Sound_setting", "ON"), "ok")
+        values[22] = 0
+        bridge.on_status(values)
+        self.assertEqual(bridge.state()["settings"]["sound_setting"], "ON")
+        self.assertEqual(await bridge.command("Sound_setting", "OFF"), "ok")
+        self.assertEqual(await bridge.command("Sound_setting", "2"), "not offered")
+        self.assertEqual(gateway.sent, ["Sound_setting=1", "Sound_setting=0"])
+
+        partial = StubGateway(fakes.FakeSession(labels[:1]).session())
+        bridge = bridgelib.Bridge(StubClient(), loop, partial, model=model, offsets=offsets)
+        self.assertEqual(bridge.components()["Sound_setting"]["p"], "sensor")
+        self.assertEqual(await bridge.command("Sound_setting", "OFF"), "not offered")
 
     def test_capture_cycle_uses_the_model_actions(self):
         model = "WF3S8043BW3"

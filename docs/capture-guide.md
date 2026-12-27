@@ -140,8 +140,10 @@ For the WF3S8043BW3, use `--model WF3S8043BW3 --with-cycle`. The start and resum
 buttons share the `Actions=2` frame. Pause uses `Actions=3`. Stop uses
 `Actions=1` (Power Off in the API), which cancelled the cycle on the tested washer.
 Capture those labels to make the buttons available on this model.
-The WF3S8043BW3 capture sweeps Prewash, Steam and Time Save as switches. It uses
-Delay End for scheduling.
+The WF3S8043BW3 capture sweeps Prewash, Steam, Time Save and Sound as switches.
+For Sound it requests `Sound_setting=1` for on and `Sound_setting=0` for mute.
+The sweep goes on, mute, on so both transitions can be captured from either starting state.
+Both labelled frames are needed to offer the switch. It uses Delay End for scheduling.
 The driver checks the washer's cloud status between cycle commands. If pause
 cannot be confirmed, it skips resume and attempts to stop. The results file
 records both the stored frame sequence and any status confirmation or timeout.

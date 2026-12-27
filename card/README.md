@@ -7,10 +7,10 @@ The layout follows the space it gets: desktop, tablet, phone (portrait and lands
 ## Install
 
 1. Copy the contents of this `card/` folder to `/config/www/hisense-glass/`, so that `hisense-glass-card.js`, `washer.jpg` and `prog/` sit side by side. The card loads the pictures from the folder it was loaded from.
-2. Settings > Dashboards > Resources > Add resource: URL `/local/hisense-glass/hisense-glass-card.js?v=0.1.21`, type JavaScript module. Change `?v=` when you update the file, so browsers fetch the new one.
+2. Settings > Dashboards > Resources > Add resource: URL `/local/hisense-glass/hisense-glass-card.js?v=0.1.22`, type JavaScript module. Change `?v=` when you update the file, so browsers fetch the new one.
 3. Add the card with `type: custom:hisense-glass-card`. It is made to fill the screen, so a panel view with this card alone works best.
 
-When it has loaded, the browser console shows `HISENSE-GLASS-CARD 0.1.21`.
+When it has loaded, the browser console shows `HISENSE-GLASS-CARD 0.1.22`.
 
 ## Config
 
@@ -39,7 +39,7 @@ From the add-on:
 | `program`, `temperature`, `spin`, `delay` | `select.washer_program`, `select.washer_temperature`, `select.washer_spin`, `select.washer_delay_start` |
 | `start`, `pause`, `resume`, `stop` | `button.washer_start`, `button.washer_pause`, `button.washer_resume`, `button.washer_stop` |
 | `child_lock`, `drum_light` | `switch.washer_child_lock`, `switch.washer_drum_light` |
-| `opt_<name>` | `switch.washer_<name>` for steam, prewash, extra_rinse, anti_crease, dose_aid, stain_removal, intensive_wash, quiet, half_load, cold_wash, eco_mode, quicker, time_save, gentle_dry, uv_light. Only the options that exist are shown |
+| `opt_<name>` | `switch.washer_<name>` for steam, prewash, extra_rinse, anti_crease, dose_aid, stain_removal, intensive_wash, quiet, half_load, cold_wash, eco_mode, quicker, time_save, gentle_dry, uv_light, sound. Only the options that exist are shown |
 | `drum_count`, `drum_due` | `sensor.washer_cycles_since_drum_clean`, `binary_sensor.washer_drum_clean_due` |
 | `last_cycle`, `cycle_done`, `mode` | `sensor.washer_last_cycle`, `event.washer_cycle_done`, `sensor.washer_mode` |
 

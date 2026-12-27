@@ -97,11 +97,13 @@ class Bridge:
                       "value_template": "{{ 'online' if value_json.remote_control == 'ON' else 'offline' }}"}
             controls = dict(both, avty=[*both["avty"], remote])
         cmps = {}
+        model_switches = catalog.MODEL_SWITCHES.get(self.model, {})
+        switch_names = model_switches or catalog.SWITCH_NAMES
         for prop, (key, names) in self.selects.items():
             cmps[key] = dict(controls, p="select", name=catalog.ENTITY_NAMES[key], cmd_t=f"{BASE}/set/{prop}",
                              options=list(names.values()), val_tpl=f"{{{{ value_json.{prop} }}}}")
         for prop in self.switches:
-            cmps[prop.lower()] = dict(controls, p="switch", name=catalog.SWITCH_NAMES.get(prop, prop),
+            cmps[prop.lower()] = dict(controls, p="switch", name=switch_names.get(prop, prop),
                                       cmd_t=f"{BASE}/set/{prop}",
                                       pl_on="1", pl_off="0", stat_on="ON", stat_off="OFF",
                                       val_tpl=f"{{{{ value_json.{prop} }}}}")
@@ -118,7 +120,7 @@ class Bridge:
                 cmps[field] = dict(both, p="binary_sensor", name=catalog.BINARY_SENSOR_NAMES[field],
                                    val_tpl=f"{{{{ value_json.{field} }}}}")
                 continue
-            if field in self.available:
+            if field in self.available and (field not in model_switches or field in self.switches):
                 continue  # already shown by its control
             label, unit = catalog.SENSOR_NAMES.get(field, (field, None))
             cmps[field] = dict(both, p="sensor", name=label,
