@@ -7,10 +7,10 @@ The layout follows the space it gets: desktop, tablet, phone (portrait and lands
 ## Install
 
 1. Copy the contents of this `card/` folder to `/config/www/hisense-glass/`, so that `hisense-glass-card.js`, `washer.jpg` and `prog/` sit side by side. The card loads the pictures from the folder it was loaded from.
-2. Settings > Dashboards > Resources > Add resource: URL `/local/hisense-glass/hisense-glass-card.js?v=0.1.22`, type JavaScript module. Change `?v=` when you update the file, so browsers fetch the new one.
+2. Settings > Dashboards > Resources > Add resource: URL `/local/hisense-glass/hisense-glass-card.js?v=0.1.23`, type JavaScript module. Change `?v=` when you update the file, so browsers fetch the new one.
 3. Add the card with `type: custom:hisense-glass-card`. It is made to fill the screen, so a panel view with this card alone works best.
 
-When it has loaded, the browser console shows `HISENSE-GLASS-CARD 0.1.22`.
+When it has loaded, the browser console shows `HISENSE-GLASS-CARD 0.1.23`.
 
 ## Config
 
@@ -50,6 +50,7 @@ Not from the add-on, all optional:
 - Best price: `best_plan` (`sensor.washer_best_price_plan`, with `start`, `end`, `price` and `price_now` attributes), `best_armed` (`input_boolean.washer_best_armed`), `best_start` (`input_datetime.washer_best_start`), `best_arm` and `best_cancel` (`script.washer_best_price_arm`, `script.washer_best_price_cancel`). None of these come with the add-on. Without the plan sensor the button shows "Soon" and does nothing. The card only calls the two scripts; starting the washer at the planned time is up to your own automation.
 
 Start and Stop ask for confirmation before they are sent.
+Option buttons use the icons from their Home Assistant entities.
 
 On the WF3S8043BW3, the card uses the add-on's **Current …** sensors to show washer settings
 while Remote is off. To override renamed entities, use keys such as `remote_control`,

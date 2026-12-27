@@ -107,11 +107,15 @@ class Bridge:
                                       cmd_t=f"{BASE}/set/{prop}",
                                       pl_on="1", pl_off="0", stat_on="ON", stat_off="OFF",
                                       val_tpl=f"{{{{ value_json.{prop} }}}}")
+            if icon := catalog.SWITCH_ICONS.get(prop):
+                cmps[prop.lower()]["icon"] = icon
         if self.remote_required:
             for key, component in list(cmps.items()):
                 platform = "binary_sensor" if component["p"] == "switch" else "sensor"
                 cmps[f"current_{key}"] = dict(both, p=platform, name=f"Current {component['name'].lower()}",
                                              val_tpl=f"{{{{ value_json.settings.{key} }}}}")
+                if "icon" in component:
+                    cmps[f"current_{key}"]["icon"] = component["icon"]
         for key, (prop, value) in self.buttons.items():
             cmps[key] = dict(controls, p="button", name=catalog.ENTITY_NAMES[key], cmd_t=f"{BASE}/set/{prop}",
                              pl_prs=str(value))
@@ -126,6 +130,8 @@ class Bridge:
             cmps[field] = dict(both, p="sensor", name=label,
                                val_tpl=f"{{{{ value_json.{field} }}}}",
                                **({"unit_of_meas": unit} if unit else {}))
+            if icon := catalog.SWITCH_ICONS.get(field):
+                cmps[field]["icon"] = icon
             if field in catalog.SENSOR_CLASSES:
                 cmps[field]["dev_cla"], cmps[field]["stat_cla"] = catalog.SENSOR_CLASSES[field]
         if self.drum_clean_every:

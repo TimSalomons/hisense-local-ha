@@ -126,6 +126,10 @@ class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
         components = bridge.components()
         self.assertEqual({key for key, component in components.items() if component["p"] == "switch"},
                          {"prewash", "steam", "time_save", "sound_setting"})
+        for key, icon in {"prewash": "mdi:washing-machine", "steam": "mdi:heat-wave",
+                          "time_save": "mdi:clock-fast", "sound_setting": "mdi:volume-high"}.items():
+            self.assertEqual(components[key]["icon"], icon)
+            self.assertEqual(components[f"current_{key}"]["icon"], icon)
         self.assertEqual(components["delay_end"]["p"], "select")
         self.assertEqual(await bridge.command("DelayStartTime", "1"), "not offered")
         self.assertEqual(await bridge.command("DownLight", "1"), "not offered")

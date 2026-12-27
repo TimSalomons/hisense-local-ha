@@ -181,6 +181,13 @@ MODEL_SWITCHES = {
     },
 }
 
+SWITCH_ICONS = {
+    "Prewash": "mdi:washing-machine",
+    "Steam": "mdi:heat-wave",
+    "Time_Save": "mdi:clock-fast",
+    "Sound_setting": "mdi:volume-high",
+}
+
 # Recorded but not exposed in v1: dose amounts, water level, soil level, spin_time.
 NOT_EXPOSED = {"Dose_Detergent_amount", "Dose_Softener_amount", "WaterLevel", "Soil_Lever", "spin_time"}
 

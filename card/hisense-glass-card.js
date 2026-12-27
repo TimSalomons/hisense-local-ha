@@ -1,5 +1,5 @@
 // hisense-glass-card: a Lovelace card for a Hisense washer driven by the hisense-local add-on. Plain web component, no build step.
-const VERSION = "0.1.22";
+const VERSION = "0.1.23";
 const ASSET = new URL(".", import.meta.url).href; // washer.jpg, prog/*.png and the font sit next to this file
 
 // ---------- strings: one table per language, same keys (the harness checks it) ----------
@@ -409,6 +409,7 @@ svg.g{width:20px;height:20px;flex:none;fill:currentColor}
 .pg.on{color:#fff;font-weight:700;background:var(--fill-on);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.8)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .chip{height:38px;padding:0 14px;border-radius:999px;display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;color:var(--label2);background:var(--fill)}
+.chip ha-icon{--mdc-icon-size:16px;flex:none}
 .chip.on{color:#fff;background:var(--fill-on);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.3)}
 .chip.on::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green)}
 .chip.unk{color:var(--label3)}
@@ -1288,7 +1289,12 @@ class HisenseGlassCard extends HTMLElement {
     const sws = OPTS.filter((k) => this._s("opt_" + k));
     const nOn = sws.filter((k) => this._v("opt_" + k) === "on").length;
     h += `<div class="sec">${esc(t.sec_opts)}<span>${esc(!sws.length ? "" : m.off ? t.opts_sleep : nOn === 1 ? t.opts_on1 : fill(t.opts_on, { n: nOn }))}</span></div>`;
-    h += sws.length ? `<div class="chips">${sws.map((k) => { const v = this._v("opt_" + k); return `<button class="chip${v === "on" && !m.off ? " on" : ""}${["on", "off"].includes(v) ? "" : " unk"}${this._pend[this._e["opt_" + k]] ? " sending" : ""}" data-a="sw" data-k="opt_${k}"${dis}>${esc(t.opt[k])}</button>`; }).join("")}</div>`
+    h += sws.length ? `<div class="chips">${sws.map((k) => {
+      const key = "opt_" + k, value = this._v(key);
+      const icon = this._a(key, "icon") || this._a("current_" + key, "icon");
+      const mark = icon ? `<ha-icon icon="${esc(icon)}" aria-hidden="true"></ha-icon>` : "";
+      return `<button class="chip${value === "on" && !m.off ? " on" : ""}${["on", "off"].includes(value) ? "" : " unk"}${this._pend[this._e[key]] ? " sending" : ""}" data-a="sw" data-k="${key}"${dis}>${mark}${esc(t.opt[k])}</button>`;
+    }).join("")}</div>`
       : `<p class="hfoot" style="margin:0 4px 16px">${esc(t.opts_none)}</p>`;
     // delay start and a second card: plug, or why controls are off
     let cards = "";
