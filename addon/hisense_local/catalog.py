@@ -171,6 +171,10 @@ SWITCH_NAMES = {  # any other property recorded with both 0 and 1 becomes a swit
     "DownLight": "Drum light",
 }
 
+MODEL_SWITCHES = {
+    "WF3S8043BW3": ("Prewash", "Steam", "Time_Save"),
+}
+
 # Recorded but not exposed in v1: dose amounts, water level, soil level, spin_time.
 NOT_EXPOSED = {"Dose_Detergent_amount", "Dose_Softener_amount", "WaterLevel", "Soil_Lever", "spin_time"}
 

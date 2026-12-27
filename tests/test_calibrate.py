@@ -133,6 +133,7 @@ class CalibrateTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["restored"][0], ("Actions=1", "washer offline"))
         self.assertEqual(washer.sent.count("Actions=1"), 2)
         self.assertNotIn("Actions=4", washer.sent)
+        self.assertFalse(any(label.startswith(("Child_lock=", "DownLight=")) for label in washer.sent))
 
 
 if __name__ == "__main__":

@@ -84,6 +84,30 @@ class TablesTest(unittest.TestCase):
 
 
 class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
+    async def test_wf3s_only_offers_supported_switches_and_delay_end(self):
+        model = "WF3S8043BW3"
+        switches = ("Prewash", "Steam", "Time_Save")
+        scheduled = ("DelayEndTime", "DelayStartTime")
+        extras = ("DownLight", "Child_lock", "OtherOption")
+        steps = capture_drive.steps(False, model)
+        self.assertEqual([(prop, value) for prop, value in steps if prop not in catalog.selects_for(model)],
+                         [(prop, value) for prop in switches for value in (1, 0)])
+        self.assertIn(("DelayEndTime", 1), steps)
+
+        labels = [f"{prop}={value}" for prop in switches + scheduled + extras for value in (0, 1)]
+        gateway = StubGateway(fakes.FakeSession(labels).session())
+        bridge = bridgelib.Bridge(StubClient(), asyncio.get_running_loop(), gateway, model=model)
+        components = bridge.components()
+        self.assertEqual({key for key, component in components.items() if component["p"] == "switch"},
+                         {"prewash", "steam", "time_save"})
+        self.assertEqual(components["delay_end"]["p"], "select")
+        self.assertEqual(await bridge.command("DelayStartTime", "1"), "not offered")
+        self.assertEqual(await bridge.command("DownLight", "1"), "not offered")
+        self.assertEqual(await bridge.command("DelayEndTime", "1"), "ok")
+        self.assertEqual(gateway.sent, ["DelayEndTime=1"])
+        self.assertEqual(set(calibrate.plan(labels, model)),
+                         {f"{prop}={value}" for prop in switches + ("DelayEndTime",) for value in (0, 1)})
+
     def test_capture_cycle_uses_the_model_actions(self):
         model = "WF3S8043BW3"
         settings = capture_drive.steps(False, model)

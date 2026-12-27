@@ -39,7 +39,7 @@ def steps(with_cycle, model=""):
             out.append(("Selected_program_ID", 7))  # Cotton: washes, then dries
         out += sorted(((prop, v) for v in names.get(prop, ())), key=lambda s: (s[1] == 0, s[1]))  # off comes last
     out.append(("Selected_program_ID", 42))
-    for prop in catalog.SWITCH_NAMES:
+    for prop in catalog.MODEL_SWITCHES.get(model, catalog.SWITCH_NAMES):
         out += [(prop, 1), (prop, 0)]
     if with_cycle:
         out += catalog.cycle_steps(model)

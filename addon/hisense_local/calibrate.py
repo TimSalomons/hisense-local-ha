@@ -13,7 +13,7 @@ from .bridge import controls
 log = logging.getLogger("calibrate")
 
 
-def plan(labels):
+def plan(labels, model=""):
     have = controls(labels)
     steps = [("Selected_program_ID", v) for v in sorted(have.get("Selected_program_ID", ()))]
     steps.append(("Selected_program_ID", 8))  # widest temperature and spin range
@@ -27,6 +27,9 @@ def plan(labels):
     for prop in catalog.CALIBRATION_PROPS:
         if prop not in catalog.SELECTS:
             steps += [(prop, 1), (prop, 0)]
+    if model in catalog.MODEL_SWITCHES:
+        settings = catalog.selects_for(model).keys() | set(catalog.MODEL_SWITCHES[model])
+        steps = [(prop, value) for prop, value in steps if prop in settings]
     return [f"{p}={v}" for p, v in steps if v in have.get(p, ())]
 
 
@@ -223,7 +226,7 @@ async def run(gateway, latest, *, with_cycle=False, pause=1.0, cycle_wait=(20, 1
     steps, timeline = [], []
     started = False
     report = {"started": time.time(), "steps": steps, "timeline": timeline}
-    labels = plan(gateway.session.labels)
+    labels = plan(gateway.session.labels, model)
     cycle = [f"{prop}={value}" for prop, value in catalog.cycle_steps(model)]
     stop = cycle[-1]
     try:
@@ -263,8 +266,11 @@ async def run(gateway, latest, *, with_cycle=False, pause=1.0, cycle_wait=(20, 1
             log.error("no offsets derived (%s)", type(exc).__name__)
             found, ambiguous = {}, {}
         report.update(offsets=found, ambiguous=ambiguous)
+        allowed_switches = catalog.MODEL_SWITCHES.get(model)
         for prop, fallback in (("Selected_program_ID", catalog.DEFAULT_PROGRAM), ("Child_lock", 0),
                                ("DownLight", None)):
+            if prop != "Selected_program_ID" and allowed_switches is not None and prop not in allowed_switches:
+                continue
             start = wire.field_value(snapshot, found[prop]) if prop in found and snapshot else None
             start = fallback if start is None else start
             if start is not None:
