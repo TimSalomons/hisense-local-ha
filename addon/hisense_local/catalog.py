@@ -142,7 +142,7 @@ MODEL_BUTTONS = {
         "start": ("Actions", 2),
         "pause": ("Actions", 3),
         "resume": ("Actions", 2),
-        "stop": ("Actions", 4),
+        "stop": ("Actions", 1),
     },
 }
 
