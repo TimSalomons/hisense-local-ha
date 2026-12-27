@@ -10,3 +10,4 @@ login.json
 commands.json
 library.json
 dist/
+.idea/

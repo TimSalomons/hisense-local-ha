@@ -85,8 +85,35 @@ DRY_TIMES = {  # 1 to 3 are dryness levels, larger values are minutes
 }
 EXTRA_RINSES = {1: "+1", 2: "+2", 3: "+3", 0: "Off"}
 
+# WF3S8043BW3 program names keyed by command ID.
+WF3S_PROGRAMS = {
+    5: "Allergy care",
+    6: "Drum clean",
+    7: "Cotton",
+    8: "Synthetics",
+    9: "Eco 40-60",
+    10: "Wool",
+    11: "Quick 15'",
+    14: "Spin only",
+    16: "Baby care",
+    18: "Sportswear",
+    19: "Duvet",
+    20: "Rinse + spin",
+    24: "Shirts",
+    41: "Power 49'",
+    42: "Auto",
+}
+
+
 # Models whose selects differ from SELECTS above.
 MODEL_SELECTS = {
+    "WF3S8043BW3": {
+        "Selected_program_ID": ("program", WF3S_PROGRAMS),
+        "temperature": ("temperature", TEMPERATURES),
+        "Spin_speed_rpm": ("spin", WD3S_SPINS),
+        "DelayEndTime": ("delay_end", WD3S_DELAY_ENDS),
+        "ExtraRinseNum": ("extra_rinses", EXTRA_RINSES),
+    },
     "WD3S8043BB3": {
         "Selected_program_ID": ("program", WD3S_PROGRAMS),
         "temperature": ("temperature", TEMPERATURES),
@@ -247,9 +274,33 @@ PROFILES = {
         "phase": {"at": 16, "map": {**{str(i): "idle" for i in range(0x40)},
                                     **{str(0x40 | step): name for step, name in PHASES.items()}}},
     },
+    # Observed status layout for the WF3S8043BW3 washer.
+    "WF3S8043BW3": {
+        "Selected_program_ID": {"at": 18, "map": {"25": 41, "26": 42}},
+        "temperature": 19,
+        "Spin_speed_rpm": 20,
+        "DelayEndTime": 23,
+        "ExtraRinseNum": 68,
+        # These option bits refer to the decoded status byte.
+        "Steam": {"at": 22, "map": {str(v): int(bool(v & 0x80)) for v in range(255)}},
+        "Prewash": {"at": 22, "map": {str(v): int(bool(v & 0x10)) for v in range(255)}},
+        "Time_Save": {"at": 22, "map": {str(v): int(bool(v & 0x01)) for v in range(255)}},
+        "sound_enabled": {"at": 22, "map": {str(v): int((v & 0x04) == 0) for v in range(255)}},
+        "Door_status": {"at": 26, "map": {str(v): int(bool(v & 0x20)) for v in range(255)}},
+        "minutes_left": {"word": 28},
+        "cycle_energy": {"sum": [[63, 1], [64, 0.01]]},  # scale still needs verification on the WF3S
+        "cycle_water": {"sum": [[65, 1], [66, 0.01]]},
+        "machine_status": {"at": 16, "map": {"3": "stopped", "34": "ready", "35": "ready",
+                                             "36": "ready", "39": "ready", "43": "ready",
+                                             "67": "running", "68": "running", "71": "running",
+                                             "74": "done"}},
+        "phase": {"at": 16, "map": {**{str(v): "idle" for v in (3, 34, 35, 36, 39, 43)},
+                                    "67": PHASES[3], "68": PHASES[4], "71": PHASES[7], "74": PHASES[10]}},
+    },
 }
 
 # Readings where the profile wins over a calibration, which has no way to find their form.
 PINNED = {
     "WD3S8043BB3": ("dry_time", "Time_Save", "minutes_left", "machine_status"),
+    "WF3S8043BW3": ("Time_Save", "minutes_left", "machine_status"),
 }
