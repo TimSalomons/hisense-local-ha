@@ -116,6 +116,9 @@ and are available only while both the add-on and the washer link are up.
   the binary sensor Drum clean due, when `drum_clean_every` is above 0. Diagnostics: last command
   result, recorded frames, session, mode.
 - Event: Cycle done, type `cycle_done`, on the non-retained topic `hisense_local/event/cycle_done`.
+- On the WF3S8043BW3, the Remote control binary sensor follows bit `0x02` of decoded status byte
+  14, observed when moving the dial from Eco 40–60 to Remote. The add-on publishes its value as
+  `remote_control` on `hisense_local/state`.
 
 Commands go to `hisense_local/set/<property>`. Each result is published on `hisense_local/result`:
 `ok`, `refused err=N`, `no ack`, `not captured`, `not offered`, `washer offline`, `logging in` or

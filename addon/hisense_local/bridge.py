@@ -82,7 +82,8 @@ class Bridge:
         switches = sorted(p for p, vals in self.available.items()
                           if vals >= {0, 1} and len(vals) == 2 and p not in button_props
                           and (allowed_switches is None or p in allowed_switches)
-                          and p not in self.catalog_selects and p not in catalog.NOT_EXPOSED)
+                          and p not in self.catalog_selects and p not in catalog.NOT_EXPOSED
+                          and p not in catalog.BINARY_SENSOR_NAMES)
         buttons = {key: (prop, value) for key, (prop, value) in button_commands.items()
                    if value in self.available.get(prop, ())}
         return selects, switches, buttons
@@ -101,6 +102,10 @@ class Bridge:
             cmps[key] = dict(both, p="button", name=catalog.ENTITY_NAMES[key], cmd_t=f"{BASE}/set/{prop}",
                              pl_prs=str(value))
         for field in self.offsets:
+            if field in catalog.BINARY_SENSOR_NAMES:
+                cmps[field] = dict(both, p="binary_sensor", name=catalog.BINARY_SENSOR_NAMES[field],
+                                   val_tpl=f"{{{{ value_json.{field} }}}}")
+                continue
             if field in self.available:
                 continue  # already shown by its control
             label, unit = catalog.SENSOR_NAMES.get(field, (field, None))
@@ -338,7 +343,10 @@ class Bridge:
             out[prop] = None if value is None else ("ON" if value else "OFF")
         for field, spec in self.offsets.items():
             if field not in out:  # null before the first status: a missing key makes Home Assistant log a warning
-                out[field] = None if self.values is None else wire.field_value(self.values, spec)
+                value = None if self.values is None else wire.field_value(self.values, spec)
+                if field in catalog.BINARY_SENSOR_NAMES and value not in ("ON", "OFF"):
+                    value = None
+                out[field] = value
         if "machine_status" in out and not isinstance(out["machine_status"], str):
             raw = out["machine_status"]
             key = (raw, out.get("Selected_program_ID"))

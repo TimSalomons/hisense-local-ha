@@ -84,6 +84,27 @@ class TablesTest(unittest.TestCase):
 
 
 class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
+    async def test_wf3s_remote_control_uses_decoded_dial_flag(self):
+        model = "WF3S8043BW3"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "status_offsets.json")
+            with open(path, "w") as fh:
+                json.dump({"offsets": {"temperature": 19}}, fh)
+            offsets = app.pick_offsets(path, model)
+        client = StubClient()
+        bridge = bridgelib.Bridge(client, asyncio.get_running_loop(), StubGateway(None),
+                                  model=model, offsets=offsets)
+        self.assertEqual(bridge.components()["remote_control"]["p"], "binary_sensor")
+        self.assertIsNone(bridge.state()["remote_control"])
+        self.assertEqual(await bridge.command("remote_control", "1"), "not offered")
+
+        values = [0] * 104
+        for dial, lock, other_byte, expected in ((1, 24, 1, "OFF"), (3, 56, 3, "ON"),
+                                                  (1, 56, 3, "OFF"), (255, 0, 0, None)):
+            values[14], values[26], values[56] = dial, lock, other_byte
+            bridge.on_status(values)
+            self.assertEqual(client.last("hisense_local/state")["remote_control"], expected)
+
     async def test_wf3s_only_offers_supported_switches_and_delay_end(self):
         model = "WF3S8043BW3"
         switches = ("Prewash", "Steam", "Time_Save")

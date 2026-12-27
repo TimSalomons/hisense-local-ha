@@ -31,7 +31,7 @@ import sys
 
 # status fields that change as a side effect of commands, never as a command themselves
 READ_ONLY = frozenset({"machine_status", "phase", "minutes_left", "cycle_energy", "cycle_water",
-                       "Door_status", "water_used", "energy_used"})
+                       "Door_status", "remote_control", "water_used", "energy_used"})
 
 
 PROGRAM = "Selected_program_ID"

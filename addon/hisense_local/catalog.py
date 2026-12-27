@@ -211,6 +211,8 @@ SENSOR_NAMES = {  # field -> (name, unit)
     "cycle_energy": ("Cycle energy", "kWh"),
     "cycle_water": ("Cycle water", "L"),
 }
+BINARY_SENSOR_NAMES = {"remote_control": "Remote control"}
+
 SENSOR_CLASSES = {  # field -> (device class, state class); both start again at 0 with each cycle
     "cycle_energy": ("energy", "total_increasing"),
     "cycle_water": ("water", "total_increasing"),
@@ -305,6 +307,8 @@ PROFILES = {
         "Spin_speed_rpm": 20,
         "DelayEndTime": 23,
         "ExtraRinseNum": 68,
+        # Observed decoded byte 14 change from 1 to 3 when the dial moved to Remote.
+        "remote_control": {"at": 14, "map": {str(v): "ON" if v & 0x02 else "OFF" for v in range(255)}},
         # These option bits refer to the decoded status byte.
         "Steam": {"at": 22, "map": {str(v): int(bool(v & 0x80)) for v in range(255)}},
         "Prewash": {"at": 22, "map": {str(v): int(bool(v & 0x10)) for v in range(255)}},
@@ -326,5 +330,5 @@ PROFILES = {
 # Readings where the profile wins over a calibration, which has no way to find their form.
 PINNED = {
     "WD3S8043BB3": ("dry_time", "Time_Save", "minutes_left", "machine_status"),
-    "WF3S8043BW3": ("Time_Save", "minutes_left", "machine_status"),
+    "WF3S8043BW3": ("Time_Save", "minutes_left", "machine_status", "remote_control"),
 }
