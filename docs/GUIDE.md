@@ -123,6 +123,8 @@ and are available only while both the add-on and the washer link are up.
   `refused remote control inactive` while Remote is off or its state is unknown.
   The companion entities named **Current …** show the reported settings even while Remote is off.
   Their values are also published in the `settings` object on `hisense_local/state`.
+- The WF3S8043BW3 **Door lock** binary sensor displays Unlocked for `Door_status=0`
+  and Locked for `Door_status=1`. The MQTT state retains these numeric values.
 
 Commands go to `hisense_local/set/<property>`. Each result is published on `hisense_local/result`:
 `ok`, `refused err=N`, `no ack`, `not captured`, `not offered`, `washer offline`, `logging in` or

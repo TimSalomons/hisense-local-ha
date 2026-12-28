@@ -91,6 +91,7 @@ class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
             with open(path, "w") as fh:
                 json.dump({"offsets": {"temperature": 19}}, fh)
             offsets = app.pick_offsets(path, model)
+        self.assertIn("Door_status", offsets)
         client = StubClient()
         bridge = bridgelib.Bridge(client, asyncio.get_running_loop(), StubGateway(None),
                                   model=model, offsets=offsets)
@@ -104,6 +105,39 @@ class WasherActionsTest(unittest.IsolatedAsyncioTestCase):
             values[14], values[26], values[56] = dial, lock, other_byte
             bridge.on_status(values)
             self.assertEqual(client.last("hisense_local/state")["remote_control"], expected)
+
+    async def test_wf3s_discovery_icons_and_door_lock(self):
+        labels = ["Selected_program_ID=11", "temperature=4", "Spin_speed_rpm=14",
+                  "DelayEndTime=1", "ExtraRinseNum=1", "Actions=1", "Actions=2", "Actions=3",
+                  "Door_status=0", "Door_status=1"]
+        gateway = StubGateway(fakes.FakeSession(labels).session())
+        model = "WF3S8043BW3"
+        client = StubClient()
+        bridge = bridgelib.Bridge(client, asyncio.get_running_loop(), gateway, model=model,
+                                  offsets=catalog.PROFILES[model], per_entity=True)
+        components = bridge.components()
+        select_icons = {"program": "tune", "temperature": "thermometer", "spin": "autorenew",
+                        "delay_end": "timer-pause-outline", "extra_rinses": "water-plus-outline"}
+        for key, icon in select_icons.items():
+            self.assertEqual(components[key]["icon"], f"mdi:{icon}")
+            self.assertEqual(components[f"current_{key}"]["icon"], f"mdi:{icon}")
+        for key, icon in {"start": "play", "pause": "pause", "resume": "play-pause", "stop": "stop"}.items():
+            self.assertEqual(components[key]["icon"], f"mdi:{icon}")
+        door = components["Door_status"]
+        self.assertEqual((door["p"], door["dev_cla"], door["icon"], door["pl_on"], door["pl_off"]),
+                         ("binary_sensor", "lock", "mdi:lock", "0", "1"))
+        self.assertNotIn("cmd_t", door)
+        self.assertNotIn("door_status", components)
+        bridge.publish_discovery()
+        self.assertIn(("homeassistant/sensor/hisense_local/Door_status/config", "", True), client.published)
+        self.assertIsNone(bridge.state()["Door_status"])
+        values = [0] * 104
+        values[14] = 3
+        for raw, lock in ((24, 0), (56, 1), (255, None)):
+            values[26] = raw
+            bridge.on_status(values)
+            self.assertEqual(client.last("hisense_local/state")["Door_status"], lock)
+        self.assertEqual(await bridge.command("Door_status", "1"), "not offered")
 
     async def test_wf3s_only_offers_supported_switches_and_delay_end(self):
         model = "WF3S8043BW3"

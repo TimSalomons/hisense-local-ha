@@ -180,11 +180,24 @@ MODEL_SWITCHES = {
     },
 }
 
-SWITCH_ICONS = {
+PROPERTY_ICONS = {
     "Prewash": "mdi:washing-machine",
     "Steam": "mdi:heat-wave",
     "Time_Save": "mdi:clock-fast",
     "mute": "mdi:volume-off",
+    "DelayEndTime": "mdi:timer-pause-outline",
+    "ExtraRinseNum": "mdi:water-plus-outline",
+    "Selected_program_ID": "mdi:tune",
+    "Spin_speed_rpm": "mdi:autorenew",
+    "temperature": "mdi:thermometer",
+    "Door_status": "mdi:lock",
+}
+
+BUTTON_ICONS = {
+    "start": "mdi:play",
+    "pause": "mdi:pause",
+    "resume": "mdi:play-pause",
+    "stop": "mdi:stop",
 }
 
 # Recorded but not exposed in v1: dose amounts, water level, soil level, spin_time.
@@ -224,7 +237,11 @@ SENSOR_NAMES = {  # field -> (name, unit)
     "cycle_water": ("Cycle water", "L"),
     "mute": ("Mute", None),
 }
-BINARY_SENSOR_NAMES = {"remote_control": "Remote control"}
+BINARY_SENSORS = {
+    "remote_control": {"name": "Remote control"},
+    # Home Assistant's lock class reports unlocked as on.
+    "Door_status": {"name": "Door lock", "dev_cla": "lock", "pl_on": "0", "pl_off": "1"},
+}
 
 SENSOR_CLASSES = {  # field -> (device class, state class); both start again at 0 with each cycle
     "cycle_energy": ("energy", "total_increasing"),
@@ -343,5 +360,5 @@ PROFILES = {
 # Readings where the profile wins over a calibration, which has no way to find their form.
 PINNED = {
     "WD3S8043BB3": ("dry_time", "Time_Save", "minutes_left", "machine_status"),
-    "WF3S8043BW3": ("Time_Save", "mute", "minutes_left", "machine_status", "remote_control"),
+    "WF3S8043BW3": ("Time_Save", "mute", "minutes_left", "machine_status", "remote_control", "Door_status"),
 }

@@ -1,5 +1,5 @@
 // hisense-glass-card: a Lovelace card for a Hisense washer driven by the hisense-local add-on. Plain web component, no build step.
-const VERSION = "0.1.24";
+const VERSION = "0.1.25";
 const ASSET = new URL(".", import.meta.url).href; // washer.jpg, prog/*.png and the font sit next to this file
 
 // ---------- strings: one table per language, same keys (the harness checks it) ----------
@@ -16,6 +16,7 @@ const T = {
     st_time: "Durée du cycle", st_kwh: "Énergie du cycle", st_water: "Eau du cycle", st_plug: "Prise, en direct", st_kwh_wait: "Énergie : en fin de cycle", st_water_wait: "Eau : en fin de cycle",
     drum: "Nettoyage tambour", drum_in: "dans {n} cycles", drum_in1: "dans 1 cycle", drum_due: "à faire", quiet: "Heures calmes",
     light: "Lumière tambour", lock: "Verrou enfant", yes: "oui", no: "non",
+    door_lock: "Verrou du hublot", door_locked: "Verrouillé", door_unlocked: "Déverrouillé",
     added: "Cycle ajouté à l'historique", tab_lavage: "Lavage", tab_historique: "Historique", tab_entretien: "Entretien", tab_reglages: "Réglages",
     sec_prog: "Programme", locked: "verrouillé pendant le cycle", sec_opts: "Options", opts_on: "{n} actives", opts_on1: "1 active", opts_sleep: "inconnues tant qu'elle dort", opts_none: "Aucune option enregistrée par l'add-on",
     delay: "Départ différé", delay_p: "De 0 à 24 h, par pas d'une heure", delay_unknown: "Connu après un premier réglage",
@@ -50,6 +51,7 @@ const T = {
     st_time: "Cycle time", st_kwh: "Cycle energy", st_water: "Cycle water", st_plug: "Plug, live", st_kwh_wait: "Energy: at the end of the cycle", st_water_wait: "Water: at the end of the cycle",
     drum: "Drum clean", drum_in: "in {n} cycles", drum_in1: "in 1 cycle", drum_due: "due", quiet: "Quiet hours",
     light: "Drum light", lock: "Child lock", yes: "on", no: "off",
+    door_lock: "Door lock", door_locked: "Locked", door_unlocked: "Unlocked",
     added: "Cycle added to the history", tab_lavage: "Wash", tab_historique: "History", tab_entretien: "Care", tab_reglages: "Settings",
     sec_prog: "Program", locked: "locked during the cycle", sec_opts: "Options", opts_on: "{n} on", opts_on1: "1 on", opts_sleep: "unknown while it sleeps", opts_none: "No options recorded by the add-on",
     delay: "Delay start", delay_p: "0 to 24 h, in one hour steps", delay_unknown: "Known after a first change",
@@ -409,7 +411,8 @@ svg.g{width:20px;height:20px;flex:none;fill:currentColor}
 .pg.on{color:#fff;font-weight:700;background:var(--fill-on);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.8)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .chip{height:38px;padding:0 14px;border-radius:999px;display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;color:var(--label2);background:var(--fill)}
-.chip ha-icon{--mdc-icon-size:16px;flex:none}
+.entity-icon{--mdc-icon-size:16px;flex:none;vertical-align:middle}
+.orb .entity-icon,.rbtn .entity-icon{--mdc-icon-size:22px}
 .chip.on{color:#fff;background:var(--fill-on);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.3)}
 .chip.on::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green)}
 .chip.unk{color:var(--label3)}
@@ -706,6 +709,7 @@ class HisenseGlassCard extends HTMLElement {
       program: "select.washer_program", temperature: "select.washer_temperature", spin: "select.washer_spin", delay: "select.washer_delay_start",
       delay_end: "select.washer_delay_end", extra_rinses: "select.washer_extra_rinses", remote_control: "binary_sensor.washer_remote_control",
       child_lock: "switch.washer_child_lock", drum_light: "switch.washer_drum_light",
+      door_lock: "binary_sensor.washer_door_lock",
       start: "button.washer_start", pause: "button.washer_pause", resume: "button.washer_resume", stop: "button.washer_stop",
       plug: "switch.hisense_wash_machine", power: "sensor.hisense_wash_machine_power",
       drum_count: "sensor.washer_cycles_since_drum_clean", drum_due: "binary_sensor.washer_drum_clean_due",
@@ -766,6 +770,11 @@ class HisenseGlassCard extends HTMLElement {
   _remoteLocked() { const remote = this._s("remote_control"); return !!remote && remote.state !== "on"; }
   _n(k) { const v = parseFloat(this._v(k)); return Number.isFinite(v) ? v : null; }
   _a(k, a) { const s = this._s(k); return s && s.attributes ? s.attributes[a] : undefined; }
+  _entityIcon(k, fallback = "") {
+    const icon = this._a(k, "icon") || this._a("current_" + k, "icon");
+    return icon ? `<ha-icon class="entity-icon" icon="${esc(icon)}" aria-hidden="true"></ha-icon>`
+      : fallback ? g(fallback) : "";
+  }
   _set(el, html) { if (el._h !== html) { el.innerHTML = html; el._h = html; } }
   _num(v, d = 0) { return v == null || !Number.isFinite(+v) ? "—" : (+v).toLocaleString(this._lang === "fr" ? "fr-FR" : "en-GB", { minimumFractionDigits: d, maximumFractionDigits: d }); }
   _hm(d) { return d.toLocaleTimeString(this._lang === "fr" ? "fr-FR" : "en-GB", { hour: "2-digit", minute: "2-digit", hour12: false }); }
@@ -1227,14 +1236,14 @@ class HisenseGlassCard extends HTMLElement {
     const tfix = FIXED_TEMP.has(m.sel), tdis = editable && !tfix ? "" : " disabled";
     const tlock = ro ? lockTxt : tfix ? `<span class="locked"><svg viewBox="0 0 24 24"><path d="${IC.lock}"/></svg>${esc(t.temp_fixed)}</span>` : "";
     const tv = ti >= 0 ? ti : -1;
-    const slider = `<div class="slider${tfix ? " tfix" : ""}"><div class="shead"><span>${esc(t.temp)}${tlock}</span><b>${esc(m.temp ? this._tname(m.temp) : "—")}</b></div>
+    const slider = `<div class="slider${tfix ? " tfix" : ""}"><div class="shead"><span>${this._entityIcon("temperature")} ${esc(t.temp)}${tlock}</span><b>${esc(m.temp ? this._tname(m.temp) : "—")}</b></div>
       <div class="track" id="track"><div class="well"></div>${tv >= 0 ? `<div class="fillv" style="width:${pct(tv, temps.length)}%"></div>` : ""}${temps.map((_, i) => i > tv ? `<i class="dt" style="left:${pct(i, temps.length)}%"></i>` : "").join("")}${tv >= 0 ? `<div class="thumb" style="left:${pct(tv, temps.length)}%"></div>` : ""}</div>
       <div class="ticks">${temps.map((o, i) => `<button style="left:${pct(i, temps.length)}%"${i === ti ? ' class="on"' : ""} data-a="sel" data-k="temperature" data-v="${esc(o)}"${tdis}>${esc(this._tname(o))}</button>`).join("")}</div></div>`;
-    const seg = `<div class="segrow"><div class="seg"><div class="well"></div>${spins.map((o, i) => `<button${i === si ? ' class="on"' : ""} data-a="sel" data-k="spin" data-v="${esc(o)}"${dis}>${esc(this._sname(o))}</button>`).join("")}</div></div>`;
-    const step = (k, idx, list, val, lab, on = editable) => `<div class="sp lg"><button data-a="step" data-k="${k}" data-d="-1" aria-label="−"${on && idx > 0 ? "" : " disabled"}><svg viewBox="0 0 24 24"><path d="${IC.left}"/></svg></button><div>${esc(val)}<small>${esc(lab)}</small></div><button data-a="step" data-k="${k}" data-d="1" aria-label="+"${on && idx >= 0 && idx < list.length - 1 ? "" : " disabled"}><svg viewBox="0 0 24 24"><path d="${IC.right}"/></svg></button></div>`;
+    const seg = `<div class="segrow">${this._entityIcon("spin")}<div class="seg"><div class="well"></div>${spins.map((o, i) => `<button${i === si ? ' class="on"' : ""} data-a="sel" data-k="spin" data-v="${esc(o)}"${dis}>${esc(this._sname(o))}</button>`).join("")}</div></div>`;
+    const step = (k, idx, list, val, lab, on = editable) => `<div class="sp lg"><button data-a="step" data-k="${k}" data-d="-1" aria-label="−"${on && idx > 0 ? "" : " disabled"}><svg viewBox="0 0 24 24"><path d="${IC.left}"/></svg></button><div>${esc(val)}<small>${this._entityIcon(k)} ${esc(lab)}</small></div><button data-a="step" data-k="${k}" data-d="1" aria-label="+"${on && idx >= 0 && idx < list.length - 1 ? "" : " disabled"}><svg viewBox="0 0 24 24"><path d="${IC.right}"/></svg></button></div>`;
     const html = `<div class="row1">
-      <button class="start lg ${pri[3]}${pk && this._pend[pk] ? " sending" : ""}" data-a="${pri[4]}"${pri[4] ? "" : " disabled"}><span class="orb">${g(pri[0])}</span><span class="tx"><b>${esc(pri[1])}</b><small>${esc(pri[2])}</small></span></button>
-      ${m.busy && can("stop") ? `<button class="rbtn lg round stop" data-a="stop" aria-label="${esc(t.stop)}">${g("stop")}</button>` : ""}
+      <button class="start lg ${pri[3]}${pk && this._pend[pk] ? " sending" : ""}" data-a="${pri[4]}"${pri[4] ? "" : " disabled"}><span class="orb">${this._entityIcon(pri[4], pri[0])}</span><span class="tx"><b>${esc(pri[1])}</b><small>${esc(pri[2])}</small></span></button>
+      ${m.busy && can("stop") ? `<button class="rbtn lg round stop" data-a="stop" aria-label="${esc(t.stop)}">${this._entityIcon("stop", "stop")}</button>` : ""}
       ${ph && !this._cover ? `<button class="rbtn lg round" data-a="sheet" data-v="1" aria-label="${esc(t.tune)}">${g("tune")}</button>` : ""}
       ${ph && (m.busy || this._cover) ? "" : this._bestBtn(m)}
     </div><span class="vsep"></span>${slider}<span class="vsep"></span>${seg}
@@ -1284,16 +1293,14 @@ class HisenseGlassCard extends HTMLElement {
     const t = m.t, editable = m.editable, dis = editable ? "" : " disabled";
     const order = PROGS.map((p) => p[0]).filter((o) => m.opts.includes(o)).concat(m.opts.filter((o) => !PROG[o]));
     const head = m.sel ? `<b>${esc(this._pname(m.sel))}</b>${m.left && m.st === "ready" ? " · " + esc(this._dur(m.left)) : ""}${m.busy ? " · " + esc(t.locked) : ""}` : "";
-    let h = `<div class="sec">${esc(t.sec_prog)}<span>${head}</span></div>
+    let h = `<div class="sec"><div>${this._entityIcon("program")} ${esc(t.sec_prog)}</div><span>${head}</span></div>
       <div class="pgrid">${order.map((o) => `<button class="pg${o === m.sel ? " on" : ""}" data-a="prog" data-v="${esc(o)}"${dis}>${pic(PROG[o] && PROG[o][1])}${esc(this._pname(o))}</button>`).join("")}</div>`;
     const sws = OPTS.filter((k) => this._s("opt_" + k));
     const nOn = sws.filter((k) => this._v("opt_" + k) === "on").length;
     h += `<div class="sec">${esc(t.sec_opts)}<span>${esc(!sws.length ? "" : m.off ? t.opts_sleep : nOn === 1 ? t.opts_on1 : fill(t.opts_on, { n: nOn }))}</span></div>`;
     h += sws.length ? `<div class="chips">${sws.map((k) => {
       const key = "opt_" + k, value = this._v(key);
-      const icon = this._a(key, "icon") || this._a("current_" + key, "icon");
-      const mark = icon ? `<ha-icon icon="${esc(icon)}" aria-hidden="true"></ha-icon>` : "";
-      return `<button class="chip${value === "on" && !m.off ? " on" : ""}${["on", "off"].includes(value) ? "" : " unk"}${this._pend[this._e[key]] ? " sending" : ""}" data-a="sw" data-k="${key}"${dis}>${mark}${esc(t.opt[k])}</button>`;
+      return `<button class="chip${value === "on" && !m.off ? " on" : ""}${["on", "off"].includes(value) ? "" : " unk"}${this._pend[this._e[key]] ? " sending" : ""}" data-a="sw" data-k="${key}"${dis}>${this._entityIcon(key)}${esc(t.opt[k])}</button>`;
     }).join("")}</div>`
       : `<p class="hfoot" style="margin:0 4px 16px">${esc(t.opts_none)}</p>`;
     // delay start and a second card: plug, or why controls are off
@@ -1305,7 +1312,7 @@ class HisenseGlassCard extends HTMLElement {
     for (const k of ["delay_end", "extra_rinses"]) {
       if (!this._s(k)) continue;
       const options = this._opts(k), value = this._known(k) ? this._v(k) : null, index = options.indexOf(value);
-      cards += `<div class="card"><h4>${esc(t[k])}</h4><div class="v">${esc(value ?? "—")}
+      cards += `<div class="card"><h4>${this._entityIcon(k)}${esc(t[k])}</h4><div class="v">${esc(value ?? "—")}
         <span class="stp"><button data-a="step" data-k="${k}" data-d="-1" aria-label="−"${editable && index > 0 ? "" : " disabled"}>−</button><button data-a="step" data-k="${k}" data-d="1" aria-label="+"${editable && index >= 0 && index < options.length - 1 ? "" : " disabled"}>+</button></span></div></div>`;
     }
     if (m.off) cards += `<div class="card warn"><h4>${g("power")}${esc(t["h_" + m.st])}</h4><div class="v">${esc(t.ctl_off)}</div><p>${esc(m.st === "plugoff" ? t.wake_plugoff : m.st === "off" ? t.wake_off : m.st === "unknown" ? t.sub_unknown : this._e.state)}</p></div>`;
@@ -1431,6 +1438,11 @@ class HisenseGlassCard extends HTMLElement {
     }
     const dis = m.online ? "" : " disabled", on = (k) => this._v(k) === "on";
     h += `<div class="sec">${esc(t.sec_machine)}</div>`;
+    if (this._s("door_lock")) {
+      const state = this._v("door_lock");
+      const label = state === "on" ? t.door_unlocked : state === "off" ? t.door_locked : "—";
+      h += `<div class="rw">${this._entityIcon("door_lock", "lock")}<div class="gx">${esc(t.door_lock)}</div><span class="val">${esc(label)}</span></div>`;
+    }
     if (this._s("drum_light")) h += `<div class="rw"><div class="gx">${esc(t.light)}<small>${esc(t.light_p)}</small></div><button class="sw${on("drum_light") ? " on" : ""}" data-a="sw" data-k="drum_light" aria-label="${esc(t.light)}"${dis}></button></div>`;
     if (this._s("child_lock")) h += `<div class="rw"><div class="gx">${esc(t.lock)}<small>${esc(t.lock_p)}</small></div><button class="sw${on("child_lock") ? " on" : ""}" data-a="sw" data-k="child_lock" aria-label="${esc(t.lock)}"${dis}></button></div>`;
     if (this._s("plug")) {

@@ -84,7 +84,7 @@ class Bridge:
                           if vals >= {0, 1} and len(vals) == 2 and p not in button_props
                           and (allowed_switches is None or p in allowed_switches)
                           and p not in self.catalog_selects and p not in catalog.NOT_EXPOSED
-                          and p not in catalog.BINARY_SENSOR_NAMES)
+                          and p not in catalog.BINARY_SENSORS)
         buttons = {key: (prop, value) for key, (prop, value) in button_commands.items()
                    if value in self.available.get(prop, ())}
         return selects, switches, buttons
@@ -102,12 +102,14 @@ class Bridge:
         for prop, (key, names) in self.selects.items():
             cmps[key] = dict(controls, p="select", name=catalog.ENTITY_NAMES[key], cmd_t=f"{BASE}/set/{prop}",
                              options=list(names.values()), val_tpl=f"{{{{ value_json.{prop} }}}}")
+            if icon := catalog.PROPERTY_ICONS.get(prop):
+                cmps[key]["icon"] = icon
         for prop in self.switches:
             cmps[prop.lower()] = dict(controls, p="switch", name=switch_names.get(prop, prop),
                                       cmd_t=f"{BASE}/set/{prop}",
                                       pl_on="1", pl_off="0", stat_on="ON", stat_off="OFF",
                                       val_tpl=f"{{{{ value_json.{prop} }}}}")
-            if icon := catalog.SWITCH_ICONS.get(prop):
+            if icon := catalog.PROPERTY_ICONS.get(prop):
                 cmps[prop.lower()]["icon"] = icon
         if self.remote_required:
             for key, component in list(cmps.items()):
@@ -118,22 +120,22 @@ class Bridge:
                     cmps[f"current_{key}"]["icon"] = component["icon"]
         for key, (prop, value) in self.buttons.items():
             cmps[key] = dict(controls, p="button", name=catalog.ENTITY_NAMES[key], cmd_t=f"{BASE}/set/{prop}",
-                             pl_prs=str(value))
+                             pl_prs=str(value), icon=catalog.BUTTON_ICONS[key])
         for field in self.offsets:
-            if field in catalog.BINARY_SENSOR_NAMES:
-                cmps[field] = dict(both, p="binary_sensor", name=catalog.BINARY_SENSOR_NAMES[field],
+            if field in catalog.BINARY_SENSORS:
+                cmps[field] = dict(both, p="binary_sensor", **catalog.BINARY_SENSORS[field],
                                    val_tpl=f"{{{{ value_json.{field} }}}}")
-                continue
-            if field in self.available and (field not in model_switches or field in self.switches):
+            elif field in self.available and (field not in model_switches or field in self.switches):
                 continue  # already shown by its control
-            label, unit = catalog.SENSOR_NAMES.get(field, (field, None))
-            cmps[field] = dict(both, p="sensor", name=label,
-                               val_tpl=f"{{{{ value_json.{field} }}}}",
-                               **({"unit_of_meas": unit} if unit else {}))
-            if icon := catalog.SWITCH_ICONS.get(field):
+            else:
+                label, unit = catalog.SENSOR_NAMES.get(field, (field, None))
+                cmps[field] = dict(both, p="sensor", name=label,
+                                   val_tpl=f"{{{{ value_json.{field} }}}}",
+                                   **({"unit_of_meas": unit} if unit else {}))
+                if field in catalog.SENSOR_CLASSES:
+                    cmps[field]["dev_cla"], cmps[field]["stat_cla"] = catalog.SENSOR_CLASSES[field]
+            if icon := catalog.PROPERTY_ICONS.get(field):
                 cmps[field]["icon"] = icon
-            if field in catalog.SENSOR_CLASSES:
-                cmps[field]["dev_cla"], cmps[field]["stat_cla"] = catalog.SENSOR_CLASSES[field]
         if self.drum_clean_every:
             # history entities stay available while the washer sleeps: they need the add-on only
             cmps["cycles_since_drum_clean"] = dict(p="sensor", name=catalog.ENTITY_NAMES["cycles_since_drum_clean"],
@@ -185,6 +187,8 @@ class Bridge:
         self.loop.call_soon_threadsafe(self.publish_last_cycle)
 
     def publish_discovery(self):
+        if self.per_entity and "Door_status" in self.offsets:
+            self.client.publish(f"homeassistant/sensor/{DEVICE_ID}/Door_status/config", "", qos=1, retain=True)
         for topic, payload in self.discovery():
             self.client.publish(topic, json.dumps(payload), qos=1, retain=True)
 
@@ -373,8 +377,9 @@ class Bridge:
         for field, spec in self.offsets.items():
             if field not in out:  # null before the first status: a missing key makes Home Assistant log a warning
                 value = None if self.values is None else wire.field_value(self.values, spec)
-                if field in catalog.BINARY_SENSOR_NAMES and value not in ("ON", "OFF"):
-                    value = None
+                if binary := catalog.BINARY_SENSORS.get(field):
+                    if self.asleep or str(value) not in (binary.get("pl_on", "ON"), binary.get("pl_off", "OFF")):
+                        value = None
                 out[field] = value
         if self.remote_required:
             out["settings"] = self.reported_settings()
@@ -393,8 +398,6 @@ class Bridge:
             out["machine_status"] = "off"
             if "phase" in out:
                 out["phase"] = "idle"
-        if self.asleep and "remote_control" in out:
-            out["remote_control"] = None
         session = self.gateway.session
         mode = self.mode
         if self.capture is not None:
