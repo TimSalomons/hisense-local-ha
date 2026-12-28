@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -63,6 +64,20 @@ class TablesTest(unittest.TestCase):
     def test_an_unlisted_model_gets_the_default_tables(self):
         for model in ("", "other", "WF5I1045BWQ"):
             self.assertIs(catalog.selects_for(model), catalog.SELECTS)
+
+    def test_registered_config_controls_capture_and_calibration(self):
+        base = catalog.config_for("WF3S8043BW3")
+        model = replace(base, name="Test washer", quick_program=7, settings_program=11,
+                        options_program=9, switches={"Steam": "Steam"},
+                        selects={**base.selects, "NewSetting": ("dry", {0: "Off", 1: "On"})})
+        with patch.dict(catalog.MODELS, {model.name: model}):
+            steps = capture_drive.steps(True, model.name)
+            self.assertIn(("NewSetting", 1), steps)
+            self.assertIn(("NewSetting", 0), steps)
+            self.assertNotIn(("Prewash", 1), steps)
+            self.assertEqual(steps[-5], ("Selected_program_ID", 7))
+            self.assertEqual(calibrate.plan(["Selected_program_ID=11", "Steam=1", "Prewash=1"], model.name),
+                             ["Selected_program_ID=11", "Selected_program_ID=11", "Steam=1"])
 
     def test_every_table_is_usable(self):
         taken = {p.lower() for p in catalog.SWITCH_NAMES}

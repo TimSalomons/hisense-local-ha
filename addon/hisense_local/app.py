@@ -44,18 +44,18 @@ def load_offsets(path):
 def pick_offsets(path, model):
     """The calibration result, or the built-in readings for a tested model when none exists.
     Readings no calibration step looks for, or could express, always come from the built-in profile."""
+    config = catalog.config_for(model)
     offsets = load_offsets(path)
-    profile = {k: v for k, v in catalog.PROFILES.get(model, {}).items() if wire.valid_spec(v)}
-    if "mute" in profile:
-        offsets.pop("sound_enabled", None)  # Older calibrations carried the inverse reading.
-        offsets.pop("Sound_setting", None)
+    profile = {k: v for k, v in config.profile.items() if wire.valid_spec(v)}
+    for field in config.retired_status_fields:
+        offsets.pop(field, None)
     if not offsets and profile:
         log.info("no calibration yet: using the built-in %s readings", model)
         return profile
     # the file holds copies of these too (save_offsets writes every offset): an old copy must not win
-    pinned = {k: v for k, v in profile.items() if k in catalog.PINNED.get(model, ())}
-    settings = catalog.selects_for(model).keys() | set(catalog.MODEL_SWITCHES.get(model, ()))
-    defaults = {k: v for k, v in profile.items() if "remote_control" in profile and k in settings}
+    pinned = {k: v for k, v in profile.items() if k in config.pinned}
+    settings = config.selects.keys() | set(config.switches or ())
+    defaults = {k: v for k, v in profile.items() if config.requires_remote and k in settings}
     merged = {**defaults, **offsets, **{k: v for k, v in profile.items() if k in catalog.UNCALIBRATED}, **pinned}
     ms, pm = offsets.get("machine_status"), profile.get("machine_status")
     if ("machine_status" not in pinned and isinstance(ms, dict) and isinstance(pm, dict)
@@ -191,7 +191,7 @@ async def run_async(args, opts):
     path = os.path.join(args.data, "status_offsets.json")
     model = opts.get("model", "")
     offsets = pick_offsets(path, model)
-    learner = open_learner(path, args.share, offsets, catalog.PINNED.get(model, ()))
+    learner = open_learner(path, args.share, offsets, catalog.config_for(model).pinned)
 
     def save_offsets(found, left):
         sessionlib.write_private(path, {"offsets": found, "candidates": left, "at": time.time()})

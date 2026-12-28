@@ -14,21 +14,25 @@ log = logging.getLogger("calibrate")
 
 
 def plan(labels, model=""):
+    config = catalog.config_for(model)
     have = controls(labels)
     steps = [("Selected_program_ID", v) for v in sorted(have.get("Selected_program_ID", ()))]
-    steps.append(("Selected_program_ID", 8))  # widest temperature and spin range
+    if config.settings_program is not None:
+        steps.append(("Selected_program_ID", config.settings_program))
     steps += [("temperature", v) for v in sorted(have.get("temperature", ()))]
     steps += [("Spin_speed_rpm", v) for v in sorted(have.get("Spin_speed_rpm", ()))]
     steps += [("DelayStartTime", v) for v in (1, 2, 3, 0)]
     steps += [("DelayEndTime", v) for v in (1, 2, 3, 0)]
     steps += [("dry_time", v) for v in (1, 2, 3, 30, 0)]
     steps += [("ExtraRinseNum", v) for v in (1, 2, 0)]
-    steps.append(("Selected_program_ID", 42))  # accepts most options
-    for prop in catalog.MODEL_SWITCHES.get(model, catalog.CALIBRATION_PROPS):
+    if config.options_program is not None:
+        steps.append(("Selected_program_ID", config.options_program))
+    switch_props = catalog.CALIBRATION_PROPS if config.switches is None else config.switches
+    for prop in switch_props:
         if prop not in catalog.SELECTS:
             steps += [(prop, 1), (prop, 0)]
-    if model in catalog.MODEL_SWITCHES:
-        settings = catalog.selects_for(model).keys() | set(catalog.MODEL_SWITCHES[model])
+    if config.switches is not None:
+        settings = config.selects.keys() | set(config.switches)
         steps = [(prop, value) for prop, value in steps if prop in settings]
     return [f"{p}={v}" for p, v in steps if v in have.get(p, ())]
 
@@ -222,6 +226,7 @@ class Learner:
 
 async def run(gateway, latest, *, with_cycle=False, pause=1.0, cycle_wait=(20, 10, 10, 10), model=""):
     """latest() returns the last decoded status (list) or None."""
+    config = catalog.config_for(model)
     snapshot = latest()
     steps, timeline = [], []
     started = False
@@ -266,8 +271,8 @@ async def run(gateway, latest, *, with_cycle=False, pause=1.0, cycle_wait=(20, 1
             log.error("no offsets derived (%s)", type(exc).__name__)
             found, ambiguous = {}, {}
         report.update(offsets=found, ambiguous=ambiguous)
-        allowed_switches = catalog.MODEL_SWITCHES.get(model)
-        for prop, fallback in (("Selected_program_ID", catalog.DEFAULT_PROGRAM), ("Child_lock", 0),
+        allowed_switches = config.switches
+        for prop, fallback in (("Selected_program_ID", config.default_program), ("Child_lock", 0),
                                ("DownLight", None)):
             if prop != "Selected_program_ID" and allowed_switches is not None and prop not in allowed_switches:
                 continue

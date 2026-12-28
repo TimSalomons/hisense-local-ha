@@ -58,8 +58,9 @@ class Bridge:
         self.drum_clean_every, self.clock = drum_clean_every, clock
         self.gate = gate if gate is not None else gatelib.Gate(zone=None)
         self.model, self.last_login, self.last_frame = model, None, None
-        self.catalog_selects = catalog.selects_for(model)
-        self.remote_required = "remote_control" in catalog.PROFILES.get(model, {})
+        self.model_config = catalog.config_for(model)
+        self.catalog_selects = self.model_config.selects
+        self.remote_required = self.model_config.requires_remote
         self.unnamed_status = set()  # (State byte, program) pairs already logged as unnamed
         self.prev_status = None  # State of the last readable frame on this link; None after a (re)login
         self.cycle = None  # the cycle seen running: start, settings, last energy and water
@@ -76,10 +77,10 @@ class Bridge:
             values = sorted(v for v in self.available.get(prop, ()) if v in names)
             if values:
                 selects[prop] = (key, {v: names[v] for v in values})
-        button_commands = catalog.buttons_for(self.model)
+        button_commands = self.model_config.buttons
         button_props = {p for p, _ in catalog.BUTTONS.values()}
         button_props.update(p for p, _ in button_commands.values())
-        allowed_switches = catalog.MODEL_SWITCHES.get(self.model)
+        allowed_switches = self.model_config.switches
         switches = sorted(p for p, vals in self.available.items()
                           if vals >= {0, 1} and len(vals) == 2 and p not in button_props
                           and (allowed_switches is None or p in allowed_switches)
@@ -97,7 +98,7 @@ class Bridge:
                       "value_template": "{{ 'online' if value_json.remote_control == 'ON' else 'offline' }}"}
             controls = dict(both, avty=[*both["avty"], remote])
         cmps = {}
-        model_switches = catalog.MODEL_SWITCHES.get(self.model, {})
+        model_switches = self.model_config.switches or {}
         switch_names = model_switches or catalog.SWITCH_NAMES
         for prop, (key, names) in self.selects.items():
             cmps[key] = dict(controls, p="select", name=catalog.ENTITY_NAMES[key], cmd_t=f"{BASE}/set/{prop}",
@@ -157,7 +158,7 @@ class Bridge:
     def discovery(self):
         """[(topic, payload)] for the retained discovery messages."""
         device = {"ids": [DEVICE_ID], "name": "Washer",
-                  "mf": "Hisense", "mdl": self.model if self.model in catalog.PROFILES else "WF5I1045BWQ"}
+                  "mf": "Hisense", "mdl": self.model_config.name}
         origin = {"name": "hisense-local", "sw": VERSION}
         top = {"avty": [{"t": f"{BASE}/alive"}], "stat_t": f"{BASE}/state"}
         cmps = self.components()
@@ -296,7 +297,7 @@ class Bridge:
             "session": session is not None,
             "recorded_commands": len(session.labels) if session else 0,
             "model": self.model or None,
-            "profile_loaded": self.model in catalog.PROFILES,
+            "profile_loaded": bool(self.model_config.profile),
             "status_fields": sorted(self.offsets),
             "gate": self.gate.state(),
         }

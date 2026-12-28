@@ -22,26 +22,32 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 from hisense_local import catalog  # noqa: E402
 
 BASE = "hisense_local"
-# Cloud machine_status values for the WF3S8043BW3. These differ from the add-on's status bytes.
+# ConnectLife type-025 machine_status values differ from the add-on's status bytes.
 STANDBY, READY, RUNNING, PAUSED = 0, 1, 2, 3
 CYCLE_STATE_TIMEOUT = 30
 CYCLE_POLL_INTERVAL = 2
 
 
 def steps(with_cycle, model=""):
-    names = {prop: table for prop, (_, table) in catalog.selects_for(model).items()}
-    out = [("Selected_program_ID", p) for p in names["Selected_program_ID"]]
-    out.append(("Selected_program_ID", 8))
+    config = catalog.config_for(model)
+    names = {prop: table for prop, (_, table) in config.selects.items()}
+    programs = names["Selected_program_ID"]
+    out = [("Selected_program_ID", p) for p in programs]
+    if config.settings_program in programs:
+        out.append(("Selected_program_ID", config.settings_program))
     out += [("temperature", t) for t in names["temperature"]]
     out += [("Spin_speed_rpm", s) for s in sorted(names["Spin_speed_rpm"])]
-    for prop in ("DelayStartTime", "DelayEndTime", "dry_time", "ExtraRinseNum"):
-        if prop == "dry_time" and prop in names:
-            out.append(("Selected_program_ID", 7))  # Cotton: washes, then dries
-        out += sorted(((prop, v) for v in names.get(prop, ())), key=lambda s: (s[1] == 0, s[1]))  # off comes last
-    out.append(("Selected_program_ID", 42))
-    for prop in catalog.MODEL_SWITCHES.get(model, catalog.SWITCH_NAMES):
-        # Capture both mute transitions from either starting state and finish with sound enabled.
-        values = (0, 1, 0) if prop == "mute" else (1, 0)
+    for prop, values in names.items():
+        if prop in ("Selected_program_ID", "temperature", "Spin_speed_rpm"):
+            continue
+        if prop == "dry_time" and config.drying_setup_program in programs:
+            out.append(("Selected_program_ID", config.drying_setup_program))
+        out.extend((prop, value) for value in sorted(values, key=lambda value: (value == 0, value)))
+    if config.options_program in programs:
+        out.append(("Selected_program_ID", config.options_program))
+    switches = catalog.SWITCH_NAMES if config.switches is None else config.switches
+    for prop in switches:
+        values = config.capture_switch_values.get(prop, (1, 0))
         out += [(prop, value) for value in values]
     if with_cycle:
         out += catalog.cycle_steps(model)
@@ -118,7 +124,7 @@ async def verified_cycle(model, send, confirm):
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, help="results file, keep it outside the repo")
-    parser.add_argument("--model", default="", choices=["", "other", *catalog.PROFILES],
+    parser.add_argument("--model", default="", choices=["", "other", *catalog.MODELS],
                         help="step through this model's programs and settings (default: the WF5I1045BWQ's)")
     parser.add_argument("--with-cycle", action="store_true", help="also START/PAUSE/RESUME/STOP")
     parser.add_argument("--wait", type=float, default=10.0)
@@ -180,7 +186,7 @@ async def main():
         return "state_error" not in record
 
     try:
-        verified = args.with_cycle and args.model == "WF3S8043BW3"
+        verified = args.with_cycle and catalog.config_for(args.model).verify_capture_cycle
         for prop, value in steps(args.with_cycle and not verified, args.model):
             await send(prop, value)
         if verified and not await verified_cycle(args.model, send, confirm):
